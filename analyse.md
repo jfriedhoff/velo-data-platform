@@ -6,7 +6,7 @@
 - **[S1]** Heeft het weer invloed op de duur van ritten; worden er langere ritten gedaan bij aangenaam weer?
 - **[S1]** Welke zipcodes hebben de meeste ritten?
 - **[S1]** Welke sloten worden het meest gebruikt in de afgelopen maand?
-- **[S1]** Eigen vraag: *???*
+- **[S1]** Eigen vraag: Welke stations hebben het grootste verschil tussen het aantal vertrekkende en aankomende ritten?
 - **[S2]** Waar wonen de meeste klanten?
 - **[S2]** Wat is het gemiddeld aantal ritten per dag van klanten die in het Velo-gebied wonen ten opzichte van klanten die daarbuiten wonen?
 - **[S2]** Heeft de postcode van de klant een invloed op de afstand van de ritten?
