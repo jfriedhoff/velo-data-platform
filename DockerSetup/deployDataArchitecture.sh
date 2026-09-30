@@ -5,7 +5,7 @@
 
 # Set network name
 network="datacomponents"
-pysparkjupyter_name="sparkjupyter" bf
+pysparkjupyter_name="sparkjupyter"
 postgres_name="postgres"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$script_dir"

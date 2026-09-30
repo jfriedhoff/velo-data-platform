@@ -20,6 +20,8 @@ The necessary data architecture is provided as docker containers. It includes a 
 
 *the .sh script is AI generated based on the ps1 script. If you fixed something in the sh script please contact the teacher.
 
+To fill the database, run following command in the terminal: iconv -f UTF-16 -t UTF-8 FileStore/PostgreSQL_SalesOperational.sql | tr -d '\r' | docker exec -i postgres psql -U postgres
+
 ### 4. Installing the required packages
 To enable the necessary code completion and integration in PyCharm, you need to install the required packages.
 _If PyCharm asks to install required packages when opening the project, do so. If not, follow these steps:_
