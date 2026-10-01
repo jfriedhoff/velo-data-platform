@@ -145,6 +145,8 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 - **Eén stad:** `Vehicles.CityId` staat in het domeinmodel maar ontbreekt in de database; ritten van Step en Scooter kunnen niet op stad gefilterd worden.
 - **Klanthistoriek:** de bron bewaart geen adreshistoriek. De eerste versie bevat de huidige situatie en is geldig vanaf `1900-01-01`, zodat ook historische ritten een versie vinden. Latere adreswijzigingen leveren een nieuwe rij op. Test: een adres wijzigen en een rit in de toekomst plaatsen, zodat die aan de nieuwe versie gekoppeld wordt.
 - **Velo-gebied:** niet aanwezig in de bron; afgeleid uit de postcodes van de stations.
+- **Eigen vraag S1:** Voor de eigen vraag S1 tellen enkel ritten met een start- én eindslot; ritten op slot -1 worden uitgesloten.
+
 
 ### Opvallende patronen in de testdata tot nu toe
 
