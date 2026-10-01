@@ -132,3 +132,4 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 - **Dienstritten:** geen klant gekoppeld (`subscriptionid` IS NULL); ze horen niet in dit feit en worden niet geladen.
 - **Klanthistoriek:** de bron bewaart geen adreshistoriek. De initiële lading bevat de huidige situatie; latere adreswijzigingen leveren een nieuwe rij op. Test: een adres wijzigen en een rit in de toekomst plaatsen, zodat die aan de nieuwe versie gekoppeld wordt.
 - **Velo-gebied:** niet aanwezig in de bron; afgeleid uit de postcodes van de stations.
+- **Eigen vraag S1:** Voor de eigen vraag S1 tellen enkel ritten met een start- én eindslot; ritten op slot -1 worden uitgesloten.
