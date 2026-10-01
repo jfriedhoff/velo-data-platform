@@ -128,9 +128,9 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | | `bikelots.biketypeid = bike_types.biketypeid`                                                                                                                           | INNER | Elk lot heeft één type |
 | Startslot van een rit | `rides.startlockid = locks.lockid`                                                                                                                                      | LEFT | Step en Scooter hebben geen slot; INNER zou die ritten laten wegvallen |
 | Eindslot van een rit | `rides.endlockid = locks.lockid` (tweede alias)                                                                                                                         | LEFT | Idem |
-| Station van een slot | `locks.stationid = stations.stationid`                                                                                                                                  | INNER | Elk slot hoort bij één station |
+| Station van een slot | `locks.stationid = stations.stationid` | INNER bij opbouw `dim_lock`; LEFT in de ritquery | Elk slot hoort bij één station. In de ritquery (postcode voor het weer) volgt deze join op de LEFT join naar `locks`; een INNER join zou Step en Scooter alsnog laten wegvallen |
 | Weer van een rit | `date_trunc('hour', rides.starttime)` = tijdstip van de meting en `stations.zipcode` (Step/Scooter: postcode van het dichtstbijzijnde station) = postcode van de meting | LEFT | Ontbrekende meting → `-1` (Onbekend) |
-| Velo-gebied van een klant | `velo_users.zipcode IN (SELECT DISTINCT stations.zipcode)`                                                                                                              | Semi-join | Enkel nagaan of de postcode voorkomt |
+| Velo-gebied van een klant | `velo_users.country_code = 'BE' AND velo_users.zipcode IN (SELECT DISTINCT stations.zipcode)` | Semi-join | Enkel nagaan of de postcode voorkomt; de landcode voorkomt dat een buitenlandse postcode toevallig matcht |
 
 **Datawarehouse (lookups van surrogate keys voor `fact_ride`)**
 
