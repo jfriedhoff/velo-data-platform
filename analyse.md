@@ -154,7 +154,7 @@ Bevestigd door de klant (JVO): SCD2-aanpak klanten, definitie Velo-gebied, haver
 - **Afgelopen maand:** de testdata eindigt op 2023-09-15; met `CURRENT_DATE` als referentiedatum is het resultaat leeg. Voor de testdata wordt de datum van de laatste rit als referentiedatum gebruikt.
 - **Eén stad:** de ster bevat enkel data van één stad, maar dat kan in de bron niet afgedwongen worden: `stations.cityid` is leeg (NULL) voor alle 301 stations, en `Vehicles.CityId` staat in het domeinmodel maar ontbreekt in de database. We gaan ervan uit dat de testdata (extract uit Velo Antwerpen) volledig tot één stad behoort; er wordt in de ETL niet op stad gefilterd.
 - **Klanthistoriek:** de bron bewaart geen adreshistoriek. De eerste versie bevat de huidige situatie en is geldig vanaf `1900-01-01`, zodat ook historische ritten een versie vinden. Latere adreswijzigingen leveren een nieuwe rij op. Test: een adres wijzigen en een rit in de toekomst plaatsen, zodat die aan de nieuwe versie gekoppeld wordt.
-- **Velo-gebied:** niet aanwezig in de bron; afgeleid uit de postcodes van de stations.
+- **Velo-gebied:** niet aanwezig in de bron; afgeleid uit de postcodes van de stations. Het Velo-gebied wordt bij elke laadronde herberekend: opent er een station in een nieuwe postcode, dan krijgen de klanten met die postcode een nieuwe versie, ook al wijzigt hun eigen record niet. Omdat `stations` geen openingsdatum bevat, start die versie op de datum van de laadronde.
 - **Eigen vraag S1:** Voor de eigen vraag S1 tellen enkel ritten met een start- én eindslot; ritten op slot -1 worden uitgesloten.
 
 
