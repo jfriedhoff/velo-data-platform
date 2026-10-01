@@ -152,6 +152,6 @@ Bevestigd door de klant (JVO): SCD2-aanpak klanten, definitie Velo-gebied, haver
 
 ### Opvallende patronen in de testdata tot nu toe
 
-- 281.112 ritten starten en eindigen op hetzelfde punt; hun afstand is 0 km. Ze worden geladen, maar uitgesloten in de query's voor afstand en gemiddelde snelheid.
+- 199.954 klantritten starten en eindigen op hetzelfde punt; hun afstand is 0 km. Bij fietsen zijn dit vooral rondritten (terug naar hetzelfde station), geen fouten. Ze worden geladen, maar uitgesloten in de query's voor afstand en gemiddelde snelheid, omdat de hemelsbrede afstand 0 km niet de werkelijk gereden afstand is.
 - 2.960 ritten met een fiets of e-bike hebben geen eindslot; het zijn allemaal dienstritten, die niet in het feit geladen worden.
 - 13 klantritten eindigen vóór ze starten; hun duur is negatief. Ze worden geladen, maar uitgesloten in de query's voor duur en snelheid.
