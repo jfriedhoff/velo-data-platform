@@ -117,17 +117,6 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 
 | FK | Join | Opmerking |
 |:--|:--|:--|
-| date_sk | `CAST(rides.starttime AS DATE) = dim_date.date` | |
-| weather_sk | `weer.weersituatie = dim_weather.weather_type` | |
-| customer_sk | `velo_users.userid = dim_customer.customer_id` en `rides.starttime` tussen `effective_start_date` en `effective_end_date` | SCD2: koppelt aan de versie die geldig was bij de rit |
-| vehicle_type_sk | `bike_types.biketypeid = dim_vehicle_type.vehicle_type_id` | |
-| start_lock_sk | `rides.startlockid = dim_lock.lock_id` | Geen match → `-1` (Geen slot) |
-| end_lock_sk | `rides.endlockid = dim_lock.lock_id` | Geen match → `-1` (Geen slot) |
-
-**Datawarehouse (lookups van surrogate keys voor `fact_ride`)**
-
-| FK | Join | Opmerking |
-|:--|:--|:--|
 | date_sk | `CAST(rides.starttime AS DATE) = dim_date.full_date` | |
 | weather_sk | weersituatie van de meting `= dim_weather.weather_type` | |
 | customer_sk | `velo_users.userid = dim_customer.customer_id` en `rides.starttime >= effective_start_date` en `rides.starttime < effective_end_date` | Halfopen interval: elke rit valt in precies één versie |
