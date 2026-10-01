@@ -95,7 +95,7 @@
           <mxGeometry height="24" width="220" y="200" as="geometry" />
         </mxCell>
         <mxCell id="dim_lock" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=32;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=14;html=1;" value="dim_lock" vertex="1">
-          <mxGeometry height="224" width="220" x="60" y="345" as="geometry" />
+          <mxGeometry height="224" width="220" x="61" y="345" as="geometry" />
         </mxCell>
         <mxCell id="c37" parent="dim_lock" style="shape=partialRectangle;html=1;top=0;left=0;right=0;bottom=0;fillColor=none;align=left;verticalAlign=middle;spacingLeft=44;overflow=hidden;fontSize=12;" value="&lt;u&gt;lock_sk&lt;/u&gt;" vertex="1">
           <mxGeometry height="24" width="220" y="32" as="geometry" />
@@ -155,7 +155,7 @@
           <mxGeometry height="24" width="230" y="200" as="geometry" />
         </mxCell>
         <mxCell id="dim_weather" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=32;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=14;html=1;" value="dim_weather" vertex="1">
-          <mxGeometry height="80" width="220" x="485" y="700" as="geometry" />
+          <mxGeometry height="104" width="220" x="485" y="699" as="geometry" />
         </mxCell>
         <mxCell id="c55" parent="dim_weather" style="shape=partialRectangle;html=1;top=0;left=0;right=0;bottom=0;fillColor=none;align=left;verticalAlign=middle;spacingLeft=44;overflow=hidden;fontSize=12;" value="&lt;u&gt;weather_sk&lt;/u&gt;" vertex="1">
           <mxGeometry height="24" width="220" y="32" as="geometry" />
@@ -165,6 +165,9 @@
         </mxCell>
         <mxCell id="c57" parent="dim_weather" style="shape=partialRectangle;html=1;top=0;left=0;right=0;bottom=0;fillColor=none;align=left;verticalAlign=middle;spacingLeft=44;overflow=hidden;fontSize=12;" value="weather_type" vertex="1">
           <mxGeometry height="24" width="220" y="56" as="geometry" />
+        </mxCell>
+        <mxCell id="c57b" parent="dim_weather" style="shape=partialRectangle;html=1;top=0;left=0;right=0;bottom=0;fillColor=none;align=left;verticalAlign=middle;spacingLeft=44;overflow=hidden;fontSize=12;" value="is_pleasant" vertex="1">
+          <mxGeometry height="24" width="220" y="80" as="geometry" />
         </mxCell>
         <mxCell id="dim_vehicle_type" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=32;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=14;html=1;" value="dim_vehicle_type" vertex="1">
           <mxGeometry height="104" width="230" x="899" y="640" as="geometry" />

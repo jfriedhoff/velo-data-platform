@@ -15,6 +15,14 @@
 
 **Definitie: Afgelopen maand:** een voortschrijdende maand tot de referentiedatum (`full_date >= referentiedatum - 1 maand`), geen vorige kalendermaand. De referentiedatum is een parameter: standaard `CURRENT_DATE`; voor de testdata (laatste rit op 2023-09-15) de datum van de laatste rit. Omdat een slot slijt bij zowel het nemen als het terugbrengen van een voertuig, tellen we start- én eindsloten.
 
+**Definitie: Aangenaam weer:** `is_pleasant = 'Y'` voor de weersituaties "Zonnig" en "Licht bewolkt"; alle andere situaties (bewolkt, regen, onweer, sneeuw, mist) zijn niet aangenaam. Aanname: de weerapplicatie levert deze weersituaties; de lijst wordt aangepast zodra de effectieve waarden gekend zijn.
+
+**Definitie: Gemiddeld aantal ritten per dag:** per groep (in/buiten Velo-gebied) het totaal aantal ritten ÷ het aantal dagen in de periode. We vergelijken de groepen, niet individuele klanten. De groep van een rit volgt uit de klantversie die geldig was bij de rit.
+
+**Definitie: Zipcode van een rit:** de postcode van het startstation (`start_lock_sk` → `dim_lock.zipcode`). Ritten zonder station (Step, Scooter) tellen niet mee.
+
+**Definitie: Gemiddelde snelheid:** `SUM(distance_km) / SUM(duration_minutes / 60)` per voertuigtype, zonder ritten met afstand 0 of negatieve duur.
+
 ## ERD
 
 **Granulariteit:** één rij in `fact_ride` per klantrit; dienstritten zijn uitgesloten.
@@ -60,7 +68,8 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | Column | Source | SCD Type |
 |:--|:--|:--|
 | weather_sk | Gegenereerd in het datawarehouse | — |
-| weather_type | Weerhistoriek: weersituatie *(veldnaam te verifiëren)* | — |
+| weather_type | Interne weerapplicatie (uurlijkse API-meting per postcode): weersituatie | — |
+| is_pleasant | Afgeleid uit `weather_type`: `Y` voor "Zonnig" en "Licht bewolkt", anders `N` | — |
 
 ### dim_customer
 
@@ -96,22 +105,24 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | zipcode         | `locks.stationid` → `stations.zipcode` | 1 |
 | district        | `locks.stationid` → `stations.district` | 1 |
 
+`district` wordt naast `zipcode` getoond als leesbaar label in rapporten (vb. "2100 – Deurne" i.p.v. enkel "2100"), net zoals `city` in `dim_customer` en `month_name` in `dim_date`.
+
 ### Joins
 
 **Bron (operationele database en weerbron)**
 
-| Doel | Join | Type | Reden |
-|:--|:--|:--|:--|
-| Klant van een rit | `rides.subscriptionid = subscriptions.subscriptionid` | INNER | Filtert dienstritten (geen subscription) bewust weg |
-| | `subscriptions.userid = velo_users.userid` | INNER | Elke subscription hoort bij één user |
-| Voertuigtype van een rit | `rides.vehicleid = vehicles.vehicleid` | INNER | Elke rit heeft een voertuig |
-| | `vehicles.bikelotid = bikelots.bikelotid` | INNER | Elk voertuig hoort bij één lot |
-| | `bikelots.biketypeid = bike_types.biketypeid` | INNER | Elk lot heeft één type |
-| Startslot van een rit | `rides.startlockid = locks.lockid` | LEFT | Step en Scooter hebben geen slot; INNER zou die ritten laten wegvallen |
-| Eindslot van een rit | `rides.endlockid = locks.lockid` (tweede alias) | LEFT | Idem |
-| Station van een slot | `locks.stationid = stations.stationid` | INNER | Elk slot hoort bij één station |
-| Weer van een rit | `date_trunc('hour', rides.starttime)` = tijdstip van de meting en `stations.zipcode` = postcode van de meting | LEFT | Ontbrekende meting → `-1` (Onbekend) |
-| Velo-gebied van een klant | `velo_users.zipcode IN (SELECT DISTINCT stations.zipcode)` | Semi-join | Enkel nagaan of de postcode voorkomt |
+| Doel | Join                                                                                                                                                                    | Type | Reden |
+|:--|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:--|:--|
+| Klant van een rit | `rides.subscriptionid = subscriptions.subscriptionid`                                                                                                                   | INNER | Filtert dienstritten (geen subscription) bewust weg |
+| | `subscriptions.userid = velo_users.userid`                                                                                                                              | INNER | Elke subscription hoort bij één user |
+| Voertuigtype van een rit | `rides.vehicleid = vehicles.vehicleid`                                                                                                                                  | INNER | Elke rit heeft een voertuig |
+| | `vehicles.bikelotid = bikelots.bikelotid`                                                                                                                               | INNER | Elk voertuig hoort bij één lot |
+| | `bikelots.biketypeid = bike_types.biketypeid`                                                                                                                           | INNER | Elk lot heeft één type |
+| Startslot van een rit | `rides.startlockid = locks.lockid`                                                                                                                                      | LEFT | Step en Scooter hebben geen slot; INNER zou die ritten laten wegvallen |
+| Eindslot van een rit | `rides.endlockid = locks.lockid` (tweede alias)                                                                                                                         | LEFT | Idem |
+| Station van een slot | `locks.stationid = stations.stationid`                                                                                                                                  | INNER | Elk slot hoort bij één station |
+| Weer van een rit | `date_trunc('hour', rides.starttime)` = tijdstip van de meting en `stations.zipcode` (Step/Scooter: postcode van het dichtstbijzijnde station) = postcode van de meting | LEFT | Ontbrekende meting → `-1` (Onbekend) |
+| Velo-gebied van een klant | `velo_users.zipcode IN (SELECT DISTINCT stations.zipcode)`                                                                                                              | Semi-join | Enkel nagaan of de postcode voorkomt |
 
 **Datawarehouse (lookups van surrogate keys voor `fact_ride`)**
 
@@ -126,9 +137,11 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 
 ## Ontbrekende of onduidelijke bronmappings
 
+Bevestigd door de klant (JVO): SCD2-aanpak klanten, definitie Velo-gebied, haversine, uitsluiten dienstritten, 'Geen slot'-rij, weerbron
+
 - **Afstand:** er zijn geen routegegevens; `distance_km` is de hemelsbrede afstand tussen start- en eindpunt.
-- **Weer:** de weersituatie wordt elk uur per relevante postcode opgehaald. Een rit krijgt de weersituatie van het uur waarin hij start, voor de postcode van het startstation. Step en Scooter hebben geen station; zij krijgen de postcode van het dichtstbijzijnde station (`stations.gpscoord`). De veldnamen van de weerhistoriek (tijdstip, postcode, weersituatie, eventueel temperatuur) zijn nog te verifiëren; daarna volgt de definitie van "aangenaam weer".
-- **Ritten zonder slot (Step en Scooter, type 3/4):** gekoppeld aan de rij `-1` "Geen slot" in `dim_lock`. Ze hebben geen stationspostcode en tellen daardoor niet mee in de vraag naar zipcodes met de meeste ritten.
+- **Weer:** de interne weerapplicatie haalt elk uur via een API de weersituatie op voor elke relevante postcode. Een rit krijgt de weersituatie van het uur waarin hij start, voor de postcode van het startstation. Step en Scooter hebben geen station; zij krijgen de postcode van het dichtstbijzijnde station (`stations.gpscoord`). Geen meting → `-1` (Onbekend). 
+- **Ritten zonder slot:** Step en Scooter (type 3/4) hebben nooit een slot; ook 2.960 fietsritten hebben geen eindslot. Beide worden gekoppeld aan de rij `-1` "Geen slot" in `dim_lock`. Ritten zonder startslot hebben geen stationspostcode en tellen daardoor niet mee in de vraag naar zipcodes met de meeste ritten.
 - **Dienstritten:** geen klant gekoppeld (`subscriptionid` IS NULL); ze horen niet in dit feit en worden niet geladen. Hun slijtage op sloten telt daardoor niet mee voor preventief onderhoud.
 - **Afgelopen maand:** de testdata eindigt op 2023-09-15; met `CURRENT_DATE` als referentiedatum is het resultaat leeg. Voor de testdata wordt de datum van de laatste rit als referentiedatum gebruikt.
 - **Eén stad:** `Vehicles.CityId` staat in het domeinmodel maar ontbreekt in de database; ritten van Step en Scooter kunnen niet op stad gefilterd worden.
@@ -139,6 +152,6 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 
 ### Opvallende patronen in de testdata tot nu toe
 
-- 281.112 ritten starten en eindigen op hetzelfde punt; hun afstand is 0 km. Dit vertekent de afstandsvragen en de gemiddelde snelheid, ze worden uit deze uitgesloten.
+- 281.112 ritten starten en eindigen op hetzelfde punt; hun afstand is 0 km. Ze worden geladen, maar uitgesloten in de query's voor afstand en gemiddelde snelheid.
 - 2.960 ritten met een fiets of e-bike hebben geen eindslot.
-- 14 ritten eindigen vóór ze starten; hun duur is negatief en ze worden uitgesloten uit duur- en snelheidsanalyses.
+- 14 ritten eindigen vóór ze starten; hun duur is negatief. Ze worden geladen, maar uitgesloten in de query's voor duur en snelheid.
