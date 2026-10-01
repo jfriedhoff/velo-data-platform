@@ -55,7 +55,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | Column | Source | SCD Type |
 |:--|:--|:--|
 | date_sk | Gegenereerd: `YYYYMMDD` | — |
-| full_date | Gegenereerd voor de periode van de ritten | — |
+| full_date | Gegenereerd voor elke dag van 2015-09-22 t.e.m. 2023-09-15 (eerste t.e.m. laatste klantrit) | — |
 | day_of_week_nr | Afgeleid uit `full_date` (sortering) | — |
 | day_of_week_name | Afgeleid uit `full_date` | — |
 | week_of_year | Afgeleid uit `full_date` | — |
@@ -154,4 +154,4 @@ Bevestigd door de klant (JVO): SCD2-aanpak klanten, definitie Velo-gebied, haver
 
 - 281.112 ritten starten en eindigen op hetzelfde punt; hun afstand is 0 km. Ze worden geladen, maar uitgesloten in de query's voor afstand en gemiddelde snelheid.
 - 2.960 ritten met een fiets of e-bike hebben geen eindslot; het zijn allemaal dienstritten, die niet in het feit geladen worden.
-- 14 ritten eindigen vóór ze starten; hun duur is negatief. Ze worden geladen, maar uitgesloten in de query's voor duur en snelheid.
+- 13 klantritten eindigen vóór ze starten; hun duur is negatief. Ze worden geladen, maar uitgesloten in de query's voor duur en snelheid.
