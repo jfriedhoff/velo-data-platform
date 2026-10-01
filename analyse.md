@@ -141,7 +141,7 @@ Bevestigd door de klant (JVO): SCD2-aanpak klanten, definitie Velo-gebied, haver
 
 - **Afstand:** er zijn geen routegegevens; `distance_km` is de hemelsbrede afstand tussen start- en eindpunt.
 - **Weer:** de interne weerapplicatie haalt elk uur via een API de weersituatie op voor elke relevante postcode. Een rit krijgt de weersituatie van het uur waarin hij start, voor de postcode van het startstation. Step en Scooter hebben geen station; zij krijgen de postcode van het dichtstbijzijnde station (`stations.gpscoord`). Geen meting → `-1` (Onbekend). 
-- **Ritten zonder slot:** Step en Scooter (type 3/4) hebben nooit een slot; ook 2.960 fietsritten hebben geen eindslot. Beide worden gekoppeld aan de rij `-1` "Geen slot" in `dim_lock`. Ritten zonder startslot hebben geen stationspostcode en tellen daardoor niet mee in de vraag naar zipcodes met de meeste ritten.
+- **Ritten zonder slot:** Step en Scooter (type 3/4) hebben nooit een start- of eindslot; ze worden gekoppeld aan de rij `-1` "Geen slot" in `dim_lock`. Klantritten met een fiets hebben altijd een start- en eindslot. Ritten zonder startslot hebben geen stationspostcode en tellen daardoor niet mee in de vraag naar zipcodes met de meeste ritten.
 - **Dienstritten:** geen klant gekoppeld (`subscriptionid` IS NULL); ze horen niet in dit feit en worden niet geladen. Hun slijtage op sloten telt daardoor niet mee voor preventief onderhoud.
 - **Afgelopen maand:** de testdata eindigt op 2023-09-15; met `CURRENT_DATE` als referentiedatum is het resultaat leeg. Voor de testdata wordt de datum van de laatste rit als referentiedatum gebruikt.
 - **Eén stad:** de ster bevat enkel data van één stad, maar dat kan in de bron niet afgedwongen worden: `stations.cityid` is leeg (NULL) voor alle 301 stations, en `Vehicles.CityId` staat in het domeinmodel maar ontbreekt in de database. We gaan ervan uit dat de testdata (extract uit Velo Antwerpen) volledig tot één stad behoort; er wordt in de ETL niet op stad gefilterd.
@@ -153,5 +153,5 @@ Bevestigd door de klant (JVO): SCD2-aanpak klanten, definitie Velo-gebied, haver
 ### Opvallende patronen in de testdata tot nu toe
 
 - 281.112 ritten starten en eindigen op hetzelfde punt; hun afstand is 0 km. Ze worden geladen, maar uitgesloten in de query's voor afstand en gemiddelde snelheid.
-- 2.960 ritten met een fiets of e-bike hebben geen eindslot.
+- 2.960 ritten met een fiets of e-bike hebben geen eindslot; het zijn allemaal dienstritten, die niet in het feit geladen worden.
 - 14 ritten eindigen vóór ze starten; hun duur is negatief. Ze worden geladen, maar uitgesloten in de query's voor duur en snelheid.
