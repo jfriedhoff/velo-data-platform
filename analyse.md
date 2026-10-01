@@ -11,17 +11,25 @@
 - **[S2]** Wat is het gemiddeld aantal ritten per dag van klanten die in het Velo-gebied wonen ten opzichte van klanten die daarbuiten wonen?
 - **[S2]** Heeft de postcode van de klant een invloed op de afstand van de ritten?
 - **[S2]** Wat is de gemiddelde snelheid voor elk type voertuig?
-- **[S2]** Eigen vraag: Van welke stations vertrekken de meeste lange rondritten (zelfde start- en eindstation, duur > 30 minuten)?
+- **[S2]** Eigen vraag: Hoe evolueert het aantal ritten van een klant in de maanden na zijn eerste rit, en neemt het gebruik geleidelijk af vóór een klant stopt?
 
-**Definitie: Afgelopen maand:** een voortschrijdende maand tot de referentiedatum (`full_date >= referentiedatum - 1 maand`), geen vorige kalendermaand. De referentiedatum is een parameter: standaard `CURRENT_DATE`; voor de testdata (laatste rit op 2023-09-15) de datum van de laatste rit. Omdat een slot slijt bij zowel het nemen als het terugbrengen van een voertuig, tellen we start- én eindsloten.
+## Definities
 
 **Definitie: Aangenaam weer:** `is_pleasant = 'Y'` voor de weersituaties "Zonnig" en "Licht bewolkt"; alle andere situaties (bewolkt, regen, onweer, sneeuw, mist) zijn niet aangenaam. Aanname: de weerapplicatie levert deze weersituaties; de lijst wordt aangepast zodra de effectieve waarden gekend zijn.
 
-**Definitie: Gemiddeld aantal ritten per dag:** per groep (in/buiten Velo-gebied) het totaal aantal ritten ÷ het aantal dagen in de periode. We vergelijken de groepen, niet individuele klanten. De groep van een rit volgt uit de klantversie die geldig was bij de rit.
+**Definitie: Afgelopen maand:** een voortschrijdende maand tot de referentiedatum (`full_date >= referentiedatum - 1 maand`), geen vorige kalendermaand. De referentiedatum is een parameter: standaard `CURRENT_DATE`; bij een historische dataset de datum van de laatste rit. Omdat een slot slijt bij zowel het nemen als het terugbrengen van een voertuig, tellen we start- én eindsloten.
+
+**Definitie: Geldige rit:** een klantrit met een duur > 0. Ongeldige ritten worden wel geladen, maar uitgesloten uit alle analyses. Voor analyses over afstand en snelheid tellen bovendien enkel ritten met `distance_km` > 0: bij een rondrit (zelfde start- en eindpunt) zegt de hemelsbrede afstand niets over de gereden afstand.
+
+**Definitie: Gemiddeld aantal ritten per dag:** per groep (in/buiten Velo-gebied) het totaal aantal ritten ÷ het aantal dagen tussen de eerste en de laatste geldige rit. We vergelijken de groepen, niet individuele klanten. De groep van een rit volgt uit de klantversie die geldig was bij de rit.
+
+**Definitie: Gemiddelde snelheid:** `SUM(distance_km) / SUM(duration_minutes / 60)` per voertuigtype, over geldige ritten met `distance_km` > 0.
+
+**Definitie: Gestopte klant:** een klant van wie de laatste geldige rit vóór de referentiedatum − 6 maanden valt (zie "Afgelopen maand" voor de referentiedatum). Een expliciete opzegging bestaat niet in de bron.
+
+**Definitie: Klantmaand:** het aantal maanden sinds de eerste geldige rit van de klant (maand 0 = maand van de eerste rit). Er wordt gegroepeerd op `customer_id`, niet `customer_sk`, zodat SCD2-versies samen tellen.
 
 **Definitie: Zipcode van een rit:** de postcode van het startstation (`start_lock_sk` → `dim_lock.zipcode`). Ritten zonder station (Step, Scooter) tellen niet mee.
-
-**Definitie: Gemiddelde snelheid:** `SUM(distance_km) / SUM(duration_minutes / 60)` per voertuigtype, zonder ritten met afstand 0 of negatieve duur.
 
 ## ERD
 
@@ -55,7 +63,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | Column | Source | SCD Type |
 |:--|:--|:--|
 | date_sk | Gegenereerd: `YYYYMMDD` | — |
-| full_date | Gegenereerd voor elke dag van 2015-09-22 t.e.m. 2023-09-15 (eerste t.e.m. laatste klantrit) | — |
+| full_date | Gegenereerd voor elke dag van de eerste t.e.m. de laatste klantrit (ook ongeldige ritten, zodat elke rit een datum vindt); uitgebreid bij elke laadronde | — |
 | day_of_week_nr | Afgeleid uit `full_date` (sortering) | — |
 | day_of_week_name | Afgeleid uit `full_date` | — |
 | week_of_year | Afgeleid uit `full_date` | — |
@@ -150,8 +158,8 @@ Bevestigd door de klant (JVO): SCD2-aanpak klanten, definitie Velo-gebied, haver
 - **Eigen vraag S1:** Voor de eigen vraag S1 tellen enkel ritten met een start- én eindslot; ritten op slot -1 worden uitgesloten.
 
 
-### Opvallende patronen in de testdata tot nu toe
+### Opvallende patronen in de testdata
 
-- 199.954 klantritten starten en eindigen op hetzelfde punt; hun afstand is 0 km. Bij fietsen zijn dit vooral rondritten (terug naar hetzelfde station), geen fouten. Ze worden geladen, maar uitgesloten in de query's voor afstand en gemiddelde snelheid, omdat de hemelsbrede afstand 0 km niet de werkelijk gereden afstand is.
+- 199.954 klantritten starten en eindigen op hetzelfde punt. Bij fietsen (199.937) is dat telkens hetzelfde station met een duur van 0 seconden of minder: geen echte rondritten, maar vermoedelijk geannuleerde ontleningen. Die fietsritten zijn ongeldig (zie "Geldige rit"). De overige 17 (Step en Scooter) hebben afstand 0 en tellen niet mee voor afstand en snelheid.
 - 2.960 ritten met een fiets of e-bike hebben geen eindslot; het zijn allemaal dienstritten, die niet in het feit geladen worden.
-- 13 klantritten eindigen vóór ze starten; hun duur is negatief. Ze worden geladen, maar uitgesloten in de query's voor duur en snelheid.
+- 13 klantritten eindigen vóór ze starten; het zijn de enige ritten uit 2015, met een vermoedelijk foutieve starttijd. Ze zijn ongeldig (zie "Geldige rit"). De geldige ritten lopen van 2019-09-21 tot 2023-09-15.
