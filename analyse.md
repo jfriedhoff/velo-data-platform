@@ -48,7 +48,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | start_lock_sk | `rides.startlockid` → `dim_lock.lock_sk` | NULL → `-1` (Geen slot) |
 | end_lock_sk | `rides.endlockid` → `dim_lock.lock_sk` | NULL → `-1` (Geen slot) |
 | duration_minutes | `rides.starttime`, `rides.endtime` | `endtime - starttime` in minuten |
-| distance_km | `rides.startpoint`, `rides.endpoint` | Haversine-afstand tussen beide punten |
+| distance_km | `rides.startpoint`, `rides.endpoint` | Haversine-afstand tussen beide punten; `point` bevat (breedtegraad, lengtegraad), zelfde volgorde als `stations.gpscoord` |
 
 ### dim_date
 
