@@ -114,6 +114,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | district        | `locks.stationid` → `stations.district` | 1 |
 
 `district` wordt naast `zipcode` getoond als leesbaar label in rapporten (vb. "2100 – Deurne" i.p.v. enkel "2100"), net zoals `city` in `dim_customer` en `month_name` in `dim_date`.
+
 `street` en `house_number` worden opgenomen zodat een technieker bij de vraag naar de meest gebruikte sloten het station kan terugvinden voor preventief onderhoud (vb. "Slot 7, station 042 – Meir 50, 2000 Antwerpen").
 
 ### Joins
