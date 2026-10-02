@@ -1,6 +1,23 @@
 # Deelfietsen – Analyse datawarehouse
 
-## Analysevragen
+## Inhoudstafel
+ 
+- [1. Analysevragen](#1-analysevragen)
+  - [1.1. Definities](#11-definities)
+- [2. Analyse van het datawarehouse](#2-analyse-van-het-datawarehouse)
+  - [2.1. ERD](#21-erd)
+  - [2.2. Bronanalyse](#22-bronanalyse)
+    - [2.2.1. fact_ride](#221-fact_ride)
+    - [2.2.2. dim_date](#222-dim_date)
+    - [2.2.3. dim_weather](#223-dim_weather)
+    - [2.2.4. dim_customer](#224-dim_customer)
+    - [2.2.5. dim_vehicle_type](#225-dim_vehicle_type)
+    - [2.2.6. dim_lock](#226-dim_lock)
+    - [2.2.7. Joins](#227-joins)
+  - [2.3. Ontbrekende of onduidelijke bronmappings](#23-ontbrekende-of-onduidelijke-bronmappings)
+  - [2.4. Opvallende patronen in de testdata](#24-opvallende-patronen-in-de-testdata)
+
+## 1. Analysevragen
 
 - **[S1]** Hebben datumparameters (dag, week, maand) invloed op de afgelegde afstand?
 - **[S1]** Heeft het weer invloed op de duur van ritten; worden er langere ritten gedaan bij aangenaam weer?
@@ -13,7 +30,7 @@
 - **[S2]** Wat is de gemiddelde snelheid voor elk type voertuig?
 - **[S2]** Eigen vraag: Hoe evolueert het aantal ritten van een klant in de maanden na zijn eerste rit, en neemt het gebruik geleidelijk af vóór een klant stopt?
 
-## Definities
+### 1.1. Definities
 
 **Definitie: Aangenaam weer:** `is_pleasant = 'Y'` voor de weersituaties "Zonnig" en "Licht bewolkt"; alle andere situaties (bewolkt, regen, onweer, sneeuw, mist) zijn niet aangenaam. Aanname: de weerapplicatie levert deze weersituaties; de lijst wordt aangepast zodra de effectieve waarden gekend zijn.
 
@@ -31,19 +48,21 @@
 
 **Definitie: Zipcode van een rit:** de postcode van het startstation (`start_lock_sk` → `dim_lock.zipcode`). Ritten zonder station (Step, Scooter) tellen niet mee.
 
-## ERD
+## 2. Analyse van het datawarehouse
+
+### 2.1. ERD
 
 **Granulariteit:** één rij in `fact_ride` per klantrit; dienstritten zijn uitgesloten.
 
 ![ERD sterschema Rit](sterschema_rit.jpg)
 
-## Bronanalyse
+### 2.2. Bronanalyse
 
 Dienstritten (`rides.subscriptionid` IS NULL) worden niet in het feit geladen.
 
 Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbekend.
 
-### fact_ride
+#### 2.2.1. fact_ride
 
 | Column | Source | Transformation / Explanation |
 |:--|:--|:--|
@@ -58,7 +77,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | duration_minutes | `rides.starttime`, `rides.endtime` | `endtime - starttime` in minuten |
 | distance_km | `rides.startpoint`, `rides.endpoint` | Haversine-afstand tussen beide punten; `point` bevat (breedtegraad, lengtegraad), zelfde volgorde als `stations.gpscoord` |
 
-### dim_date
+#### 2.2.2. dim_date
 
 | Column | Source | SCD Type |
 |:--|:--|:--|
@@ -71,7 +90,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | month_name | Afgeleid uit `full_date` | — |
 | year | Afgeleid uit `full_date` | — |
 
-### dim_weather
+#### 2.2.3. dim_weather
 
 | Column | Source | SCD Type |
 |:--|:--|:--|
@@ -79,7 +98,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | weather_type | Interne weerapplicatie (uurlijkse API-meting per postcode): weersituatie | — |
 | is_pleasant | Afgeleid uit `weather_type`: `Y` voor "Zonnig" en "Licht bewolkt", anders `N` | — |
 
-### dim_customer
+#### 2.2.4. dim_customer
 
 | Column | Source | SCD Type |
 |:--|:--|:--|
@@ -92,7 +111,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | effective_end_date | ETL: `effective_start_date` van de volgende versie; huidige versie `9999-12-31` | — |
 | is_current | ETL (`Y` / `N`) | — |
 
-### dim_vehicle_type
+#### 2.2.5. dim_vehicle_type
 
 | Column | Source | SCD Type |
 |:--|:--|:--|
@@ -100,7 +119,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | vehicle_type_id | `bike_types.biketypeid` | — |
 | vehicle_type_name | `bike_types.biketypedescription` | 1 |
 
-### dim_lock
+#### 2.2.6. dim_lock
 
 | Column          | Source | SCD Type |
 |:----------------|:--|:--|
@@ -117,7 +136,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 
 `street` en `house_number` worden opgenomen zodat een technieker bij de vraag naar de meest gebruikte sloten het station kan terugvinden voor preventief onderhoud (vb. "Slot 7, station 042 – Meir 50, 2000 Antwerpen").
 
-### Joins
+#### 2.2.7. Joins
 
 **Bron (operationele database en weerbron)**
 
@@ -145,7 +164,7 @@ Vaste rijen: `dim_lock` bevat `-1` = Geen slot; `dim_weather` bevat `-1` = Onbek
 | start_lock_sk | `rides.startlockid = dim_lock.lock_id` | Geen match → `-1` (Geen slot) |
 | end_lock_sk | `rides.endlockid = dim_lock.lock_id` | Geen match → `-1` (Geen slot) |
 
-## Ontbrekende of onduidelijke bronmappings
+### 2.3. Ontbrekende of onduidelijke bronmappings
 
 Bevestigd door de klant (JVO): SCD2-aanpak klanten, definitie Velo-gebied, haversine, uitsluiten dienstritten, 'Geen slot'-rij, weerbron
 
@@ -160,7 +179,7 @@ Bevestigd door de klant (JVO): SCD2-aanpak klanten, definitie Velo-gebied, haver
 - **Eigen vraag S1:** Voor de eigen vraag S1 tellen enkel ritten met een start- én eindslot; ritten op slot -1 worden uitgesloten.
 
 
-### Opvallende patronen in de testdata
+### 2.4. Opvallende patronen in de testdata
 
 - 199.954 klantritten starten en eindigen op hetzelfde punt. Bij fietsen (199.937) is dat telkens hetzelfde station met een duur van 0 seconden of minder: geen echte rondritten, maar vermoedelijk geannuleerde ontleningen. Die fietsritten zijn ongeldig (zie "Geldige rit"). De overige 17 (Step en Scooter) hebben afstand 0 en tellen niet mee voor afstand en snelheid.
 - 2.960 ritten met een fiets of e-bike hebben geen eindslot; het zijn allemaal dienstritten, die niet in het feit geladen worden.
