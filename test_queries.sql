@@ -3,7 +3,8 @@
 -- Purpose: verify every assumption in analyse.md against the source.
 -- Each query states the result found on the test data.
 -- Run against database "velo", schema "public".
--- "Valid ride" = end after start and start point <> end point.
+-- "Valid ride" = duration > 0 (endtime > starttime), as in analyse.md.
+-- Distance and speed analyses additionally require start point <> end point.
 -- =====================================================================
 
 
@@ -151,8 +152,7 @@ WHERE subscriptionid IS NOT NULL;
 -- Found: 2015 has 13 rides, none valid; no rides 2016-2018.
 SELECT EXTRACT(YEAR FROM starttime) AS year,
        COUNT(*)                     AS customer_rides,
-       COUNT(*) FILTER (WHERE endtime > starttime
-                        AND NOT (startpoint ~= endpoint)) AS valid_rides
+       COUNT(*) FILTER (WHERE endtime > starttime) AS valid_rides
 FROM rides
 WHERE subscriptionid IS NOT NULL
 GROUP BY 1
@@ -200,7 +200,7 @@ ORDER BY bl.biketypeid;
 
 -- 6c. Same-station bike rides are not real round trips.
 -- Found: 199,937 rides, longest duration 0 s, none > 30 min
---        -> invalid rides, excluded from distance/duration/speed.
+--        -> not round trips but invalid rides (duration <= 0), excluded from all analyses.
 SELECT COUNT(*)                                                               AS same_station,
        COUNT(*) FILTER (WHERE r.endtime - r.starttime > INTERVAL '30 minutes') AS longer_than_30_min,
        MIN(r.endtime - r.starttime)                                           AS shortest,
@@ -262,7 +262,7 @@ GROUP BY 1;
 -- =====================================================================
 
 -- 9a. Most used locks in the last month (reference = last ride).
--- Start and end locks both count (wear on take-out and return).
+-- Start and end locks both count (wear on take-out and return); valid rides only.
 -- Found: non-empty top 10.
 WITH ref AS (
     SELECT MAX(starttime)::date AS ref_date
@@ -273,11 +273,13 @@ usage AS (
     SELECT r.startlockid AS lockid
     FROM rides r, ref
     WHERE r.subscriptionid IS NOT NULL AND r.startlockid IS NOT NULL
+      AND r.endtime > r.starttime
       AND r.starttime::date >= ref.ref_date - INTERVAL '1 month'
     UNION ALL
     SELECT r.endlockid
     FROM rides r, ref
     WHERE r.subscriptionid IS NOT NULL AND r.endlockid IS NOT NULL
+      AND r.endtime > r.starttime
       AND r.starttime::date >= ref.ref_date - INTERVAL '1 month'
 )
 SELECT lockid, COUNT(*) AS times_used
@@ -287,7 +289,7 @@ ORDER BY times_used DESC
 LIMIT 10;
 
 -- 9b. Own question S1: departures minus arrivals per station.
--- Only rides with both a start and an end lock.
+-- Only valid rides with both a start and an end lock.
 -- Found: non-empty list with positive and negative differences.
 SELECT COALESCE(d.stationid, a.stationid)              AS stationid,
        COALESCE(d.departures, 0)                       AS departures,
@@ -296,11 +298,13 @@ SELECT COALESCE(d.stationid, a.stationid)              AS stationid,
 FROM (SELECT l.stationid, COUNT(*) AS departures
       FROM rides r JOIN locks l ON r.startlockid = l.lockid
       WHERE r.subscriptionid IS NOT NULL AND r.endlockid IS NOT NULL
+        AND r.endtime > r.starttime
       GROUP BY l.stationid) d
 FULL JOIN
      (SELECT l.stationid, COUNT(*) AS arrivals
       FROM rides r JOIN locks l ON r.endlockid = l.lockid
       WHERE r.subscriptionid IS NOT NULL AND r.startlockid IS NOT NULL
+        AND r.endtime > r.starttime
       GROUP BY l.stationid) a
   ON d.stationid = a.stationid
 ORDER BY ABS(COALESCE(d.departures, 0) - COALESCE(a.arrivals, 0)) DESC
@@ -313,7 +317,7 @@ WITH cr AS (
     SELECT s.userid, r.starttime
     FROM rides r
     JOIN subscriptions s ON r.subscriptionid = s.subscriptionid
-    WHERE r.endtime > r.starttime AND NOT (r.startpoint ~= r.endpoint)
+    WHERE r.endtime > r.starttime
 ),
 first_month AS (
     SELECT userid, date_trunc('month', MIN(starttime)) AS m0
@@ -332,19 +336,23 @@ ORDER BY 1
 LIMIT 24;
 
 -- 9d. Own question S2: usage in the 6 months before a customer stops.
--- Stopped = last valid ride before 2023-03-15 (6 months before data end).
+-- Stopped = last valid ride before the reference date - 6 months
+--           (reference date = last ride; 2023-03-15 for the test data).
 -- Found: ~8.5 rides/customer until the last month -> customers stop abruptly.
 WITH cr AS (
     SELECT s.userid, r.starttime
     FROM rides r
     JOIN subscriptions s ON r.subscriptionid = s.subscriptionid
-    WHERE r.endtime > r.starttime AND NOT (r.startpoint ~= r.endpoint)
+    WHERE r.endtime > r.starttime
+),
+ref AS (
+    SELECT MAX(starttime)::date AS ref_date FROM cr
 ),
 last_month AS (
-    SELECT userid, date_trunc('month', MAX(starttime)) AS m_last
-    FROM cr
-    GROUP BY userid
-    HAVING MAX(starttime) < DATE '2023-03-15'
+    SELECT c.userid, date_trunc('month', MAX(c.starttime)) AS m_last
+    FROM cr c, ref
+    GROUP BY c.userid, ref.ref_date
+    HAVING MAX(c.starttime) < ref.ref_date - INTERVAL '6 months'
 )
 SELECT EXTRACT(YEAR  FROM age(l.m_last, date_trunc('month', c.starttime))) * 12
      + EXTRACT(MONTH FROM age(l.m_last, date_trunc('month', c.starttime))) AS months_before_stop,
@@ -355,6 +363,21 @@ JOIN last_month l ON c.userid = l.userid
 WHERE c.starttime >= l.m_last - INTERVAL '6 months'
 GROUP BY 1
 ORDER BY 1 DESC;
+
+
+-- 9e. Customers who ride again after a break of at least 6 months.
+-- Found: 3,504 -> a stopped customer is a snapshot (see "Gestopte klant").
+WITH cr AS (
+    SELECT s.userid,
+           r.starttime,
+           LAG(r.starttime) OVER (PARTITION BY s.userid ORDER BY r.starttime) AS previous_ride
+    FROM rides r
+    JOIN subscriptions s ON r.subscriptionid = s.subscriptionid
+    WHERE r.endtime > r.starttime
+)
+SELECT COUNT(DISTINCT userid) AS customers_returning_after_6_months
+FROM cr
+WHERE starttime - previous_ride >= INTERVAL '6 months';
 
 
 -- =====================================================================
@@ -412,7 +435,6 @@ WITH sr AS (
     LEFT JOIN rides r
            ON r.subscriptionid = s.subscriptionid
           AND r.endtime > r.starttime
-          AND NOT (r.startpoint ~= r.endpoint)
     GROUP BY s.subscriptionid, s.subscriptiontypeid
 )
 SELECT subscriptiontypeid,
