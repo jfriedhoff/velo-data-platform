@@ -1,4 +1,6 @@
 /spark-warehouse/
+# PyCharm drops its Jupyter/debug helper libs in the mounted project root
+*-pycharm-support-libs/
 /sparkSQLDemo.ipynb
 .idea/
 *Demo*i
