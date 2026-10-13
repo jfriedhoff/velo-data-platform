@@ -36,9 +36,9 @@
 
 **Definitie: Afgelopen maand:** een voortschrijdende maand tot de referentiedatum (`calendar_date >= referentiedatum - 1 maand`), geen vorige kalendermaand. De referentiedatum is een parameter: standaard `CURRENT_DATE`; bij een historische dataset de datum van de laatste rit. Omdat een slot slijt bij zowel het nemen als het terugbrengen van een voertuig, tellen we start- én eindsloten.
 
-**Definitie: Geldige rit:** een klantrit met een duur > 0. Ongeldige ritten worden wel geladen, maar uitgesloten uit alle analyses. Voor analyses over afstand en snelheid tellen bovendien enkel ritten met `distance_km` > 0: bij een rondrit (zelfde start- en eindpunt) zegt de hemelsbrede afstand niets over de gereden afstand.
+**Definitie: Geldige rit:** een klantrit met een duur > 0. Een negatieve duur is een fout in de bron: als workaround slaat de ETL de absolute waarde op, zodat enkel ritten met een duur van 0 ongeldig zijn. Ongeldige ritten worden wel geladen, maar uitgesloten uit alle analyses. Voor analyses over afstand en snelheid tellen bovendien enkel ritten met `distance_km` > 0: bij een rondrit (zelfde start- en eindpunt) zegt de hemelsbrede afstand niets over de gereden afstand.
 
-**Definitie: Gemiddeld aantal ritten per dag:** per groep (in/buiten Velo-gebied) het totaal aantal ritten ÷ het aantal dagen tussen de eerste en de laatste geldige rit. We vergelijken de groepen, niet individuele klanten. De groep van een rit volgt uit de klantversie die geldig was bij de rit.
+**Definitie: Gemiddeld aantal ritten per dag:** per groep (in/buiten Velo-gebied) het aantal geldige ritten ÷ het aantal klanten in de groep met minstens één geldige rit ÷ het aantal dagen van de eerste tot en met de laatste geldige rit van de groep. Door te delen door het aantal klanten weegt het verschil in grootte tussen de groepen niet mee. We vergelijken de groepen, niet individuele klanten. De groep van een rit volgt uit de klantversie die geldig was bij de rit.
 
 **Definitie: Gemiddelde snelheid:** `SUM(distance_km) / SUM(duration_minutes / 60)` per voertuigtype, over geldige ritten met `distance_km` > 0.
 
@@ -74,7 +74,7 @@ Surrogaatsleutels worden gegenereerd met identity generation. `dim_lock` en `dim
 | vehicle_type_SK | `rides.vehicleid` → `vehicles.bikelotid` → `bikelots.biketypeid` → `dim_vehicle_type.vehicle_type_SK` | Opzoeking op `vehicle_type_id` |
 | start_lock_SK | `rides.startlockid` → `dim_lock.lock_SK` | Opzoeking op `lock_id`; NULL → `-1` (Geen slot) |
 | end_lock_SK | `rides.endlockid` → `dim_lock.lock_SK` | Opzoeking op `lock_id`; NULL → `-1` (Geen slot) |
-| duration_minutes | `rides.starttime`, `rides.endtime` | `endtime - starttime` in minuten, afgerond op 2 decimalen |
+| duration_minutes | `rides.starttime`, `rides.endtime` | Absolute waarde van `endtime - starttime` in minuten, afgerond op 2 decimalen. De absolute waarde is een workaround voor ritten die in de bron vóór hun starttijd eindigen (fout in de bron) |
 | distance_km | `rides.startpoint`, `rides.endpoint` | Berekend in de bron met `haversine_km(startpoint[0], startpoint[1], endpoint[0], endpoint[1])`; `point` bevat (breedtegraad, lengtegraad). De functie is aangepast zodat afstand 0 werkt: het argument van `ACOS` wordt begrensd met `LEAST(1, ...)` |
 
 #### 2.2.2. dim_date
@@ -203,5 +203,5 @@ Bevestigd door de klant (JVO): SCD2-aanpak klanten (inclusief nieuwe versie bij 
 
 - 199.954 klantritten starten en eindigen op hetzelfde punt. Bij fietsen (199.937) is dat telkens hetzelfde station met een duur van 0 seconden of minder: geen echte rondritten, maar vermoedelijk geannuleerde ontleningen. Die fietsritten zijn ongeldig (zie "Geldige rit"). De overige 17 (Step en Scooter) hebben afstand 0 en tellen niet mee voor afstand en snelheid.
 - 2.960 ritten met een fiets of e-bike hebben geen eindslot; het zijn allemaal dienstritten, die niet in het feit geladen worden.
-- 13 klantritten eindigen vóór ze starten; het zijn de enige ritten uit 2015, met een vermoedelijk foutieve starttijd. Ze zijn ongeldig (zie "Geldige rit"). De geldige ritten lopen van 2019-09-21 tot 2023-09-15.
+- 13 klantritten eindigen vóór ze starten; het zijn de enige ritten uit 2015, met een vermoedelijk foutieve starttijd. Volgens de klant is dit een fout in de bron; als workaround slaat de ETL de absolute waarde van de duur op (zie "Geldige rit"). Zonder deze 13 ritten lopen de geldige ritten van 2019-09-21 tot 2023-09-15.
 - 3.504 klanten hervatten het rijden na een pauze van minstens 6 maanden; een gestopte klant is dus een momentopname.
