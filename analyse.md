@@ -74,7 +74,7 @@ Surrogaatsleutels worden gegenereerd met identity generation. `dim_lock` en `dim
 | vehicle_type_SK | `rides.vehicleid` → `vehicles.bikelotid` → `bikelots.biketypeid` → `dim_vehicle_type.vehicle_type_SK` | Opzoeking op `vehicle_type_id` |
 | start_lock_SK | `rides.startlockid` → `dim_lock.lock_SK` | Opzoeking op `lock_id`; NULL → `-1` (Geen slot) |
 | end_lock_SK | `rides.endlockid` → `dim_lock.lock_SK` | Opzoeking op `lock_id`; NULL → `-1` (Geen slot) |
-| duration_minutes | `rides.starttime`, `rides.endtime` | `endtime - starttime` in minuten |
+| duration_minutes | `rides.starttime`, `rides.endtime` | `endtime - starttime` in minuten, afgerond op 2 decimalen |
 | distance_km | `rides.startpoint`, `rides.endpoint` | Berekend in de bron met `haversine_km(startpoint[0], startpoint[1], endpoint[0], endpoint[1])`; `point` bevat (breedtegraad, lengtegraad). De functie is aangepast zodat afstand 0 werkt: het argument van `ACOS` wordt begrensd met `LEAST(1, ...)` |
 
 #### 2.2.2. dim_date
@@ -146,6 +146,8 @@ De datumdimensie wordt volledig overgenomen uit Examples/DWH (vereiste van de op
 
 `street` en `house_number` worden opgenomen zodat een technieker bij de vraag naar de meest gebruikte sloten het station kan terugvinden voor preventief onderhoud (vb. "Slot 7, station 042 – Meir 50, 2000 Antwerpen").
 
+De vaste rij `-1` heeft `lock_id` = `-1`, de waarde "Geen slot" in `station_nr`, `street` en `district`, en NULL in `station_lock_nr`, `house_number` en `zipcode`. `zipcode` blijft NULL zodat de rij niet meetelt als postcode en nooit aan een weer-response gekoppeld wordt.
+
 #### 2.2.7. Joins
 
 **Bron (operationele database en weerbron)**
@@ -159,8 +161,8 @@ De datumdimensie wordt volledig overgenomen uit Examples/DWH (vereiste van de op
 | | `bikelots.biketypeid = bike_types.biketypeid`                                                                                                                           | INNER | Elk lot heeft één type |
 | Startslot van een rit | `rides.startlockid = locks.lockid`                                                                                                                                      | LEFT | Step en Scooter hebben geen slot; INNER zou die ritten laten wegvallen |
 | Eindslot van een rit | `rides.endlockid = locks.lockid` (tweede alias)                                                                                                                         | LEFT | Idem |
-| Station van een slot | `locks.stationid = stations.stationid` | INNER bij opbouw `dim_lock`; LEFT in de ritquery | Elk slot hoort bij één station. In de ritquery (postcode voor het weer) volgt deze join op de LEFT join naar `locks`; een INNER join zou Step en Scooter alsnog laten wegvallen |
-| Weer van een rit | `date_trunc('hour', rides.starttime) = date_trunc('hour', from_unixtime(dt + timezone))` en `stations.zipcode = CAST(zipCode AS STRING)` | LEFT | Geen response voor dat uur en die postcode → `-1` (Onbekend). `zipCode` is een getal in de JSON, `stations.zipcode` tekst |
+| Station van een slot | `locks.stationid = stations.stationid` | INNER | Elk slot hoort bij één station. Enkel bij de opbouw van `dim_lock`; de ritquery heeft deze join niet nodig, want de postcode voor het weer komt uit `dim_lock.zipcode` van het startslot |
+| Weer van een rit | `date_trunc('hour', rides.starttime) = date_trunc('hour', from_unixtime(dt + timezone))` en `dim_lock.zipcode` van het startslot `= CAST(zipCode AS STRING)` | LEFT | Geen response voor dat uur en die postcode → `-1` (Onbekend). `zipCode` is een getal in de JSON, de postcode in `dim_lock` tekst. Bestaan er meerdere responses voor dezelfde postcode en hetzelfde uur, dan telt de laatste (hoogste `dt`), zodat een rit nooit verdubbelt |
 | Velo-gebied van een klant | `velo_users.country_code = 'BE' AND velo_users.zipcode IN (SELECT DISTINCT stations.zipcode)` | Semi-join | Enkel nagaan of de postcode voorkomt; de landcode voorkomt dat een buitenlandse postcode toevallig matcht |
 
 **Datawarehouse (lookups van surrogate keys voor `fact_ride`)**
@@ -171,8 +173,8 @@ De datumdimensie wordt volledig overgenomen uit Examples/DWH (vereiste van de op
 | weather_SK | geclassificeerd weertype van de response `= dim_weather.weather_type` | Geen match → `-1` (Onbekend) |
 | customer_SK | `velo_users.userid = dim_customer.customer_id` en `rides.starttime >= effective_start_date` en `rides.starttime < effective_end_date` | Halfopen interval: elke rit valt in precies één versie |
 | vehicle_type_SK | `bike_types.biketypeid = dim_vehicle_type.vehicle_type_id` | |
-| start_lock_SK | `rides.startlockid = dim_lock.lock_id` | Geen match → `-1` (Geen slot) |
-| end_lock_SK | `rides.endlockid = dim_lock.lock_id` | Geen match → `-1` (Geen slot) |
+| start_lock_SK | `rides.startlockid = dim_lock.lock_id` | `startlockid` NULL → `-1` (Geen slot) |
+| end_lock_SK | `rides.endlockid = dim_lock.lock_id` | `endlockid` NULL → `-1` (Geen slot) |
 
 ### 2.3. Ontbrekende of onduidelijke bronmappings
 
