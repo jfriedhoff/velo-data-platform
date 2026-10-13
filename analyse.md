@@ -42,7 +42,7 @@
 
 **Definitie: Gemiddelde snelheid:** `SUM(distance_km) / SUM(duration_minutes / 60)` per voertuigtype, over geldige ritten met `distance_km` > 0.
 
-**Definitie: Gestopte klant:** een klant van wie de laatste geldige rit vóór de referentiedatum − 6 maanden valt (zie "Afgelopen maand" voor de referentiedatum). Een expliciete opzegging bestaat niet in de bron. Het is een momentopname: een gestopte klant kan later terugkeren.
+**Definitie: Gestopte klant:** een klant van wie de laatste geldige rit vóór de referentiedatum − 6 maanden valt (zie "Afgelopen maand" voor de referentiedatum). Een expliciete opzegging bestaat niet in de bron. Het is een momentopname: een gestopte klant kan later terugkeren. In de analyse van het gebruik vóór het stoppen tellen enkel gestopte klanten met minstens 12 kalendermaanden tussen hun eerste en hun laatste geldige rit, zodat elke maand over dezelfde groep klanten wordt gemiddeld.
 
 **Definitie: Klantmaand:** het aantal maanden sinds de eerste geldige rit van de klant (maand 0 = maand van de eerste rit). Er wordt gegroepeerd op `customer_id`, niet `customer_SK`, zodat SCD2-versies samen tellen.
 
