@@ -4,6 +4,8 @@
 -- Each query states the result found on the test data.
 -- Run against database "velo", schema "public".
 -- "Valid ride" = duration > 0 (endtime > starttime), as in analyse.md.
+-- Rides with a duration <= 0 were deleted from the source on the client's request
+-- (see the cleanup at the end of this file); the results below are after that cleanup.
 -- Distance and speed analyses additionally require start point <> end point.
 -- =====================================================================
 
@@ -50,7 +52,7 @@ SELECT * FROM bike_types ORDER BY biketypeid;
 -- =====================================================================
 
 -- 2a. Service rides have no subscription and are not loaded.
--- Found: service rides > 0.
+-- Found: 3,856,989 rides: 133,328 service rides, 3,723,661 customer rides.
 SELECT COUNT(*)                                          AS total_rides,
        COUNT(*) FILTER (WHERE subscriptionid IS NULL)     AS service_rides,
        COUNT(*) FILTER (WHERE subscriptionid IS NOT NULL) AS customer_rides
@@ -140,7 +142,8 @@ GROUP BY 1;
 -- =====================================================================
 
 -- 5a. Overall period and anomalies (customer rides).
--- Found: 2015-09-22 to 2023-09-15; 0 without end time; 13 negative.
+-- Found: 2019-09-21 to 2023-09-15; 0 without end time; 0 negative.
+--        Before the cleanup: from 2015-09-22, with 13 negative.
 SELECT MIN(starttime)                              AS first_ride,
        MAX(starttime)                              AS last_ride,
        COUNT(*) FILTER (WHERE endtime IS NULL)     AS no_end_time,
@@ -149,7 +152,8 @@ FROM rides
 WHERE subscriptionid IS NOT NULL;
 
 -- 5b. Rides per year: real data starts in 2019.
--- Found: 2015 has 13 rides, none valid; no rides 2016-2018.
+-- Found: first year 2019; every customer ride is valid.
+--        Before the cleanup: 2015 had 13 rides, none valid; no rides 2016-2018.
 SELECT EXTRACT(YEAR FROM starttime) AS year,
        COUNT(*)                     AS customer_rides,
        COUNT(*) FILTER (WHERE endtime > starttime) AS valid_rides
@@ -159,7 +163,7 @@ GROUP BY 1
 ORDER BY 1;
 
 -- 5c. The 2015 rides are exactly the negative-duration rides.
--- Found: 13, 13.
+-- Found: 0, 0 (before the cleanup: 13, 13; deleted with the cleanup).
 SELECT COUNT(*)                                    AS rides_2015,
        COUNT(*) FILTER (WHERE endtime < starttime) AS of_which_negative
 FROM rides
@@ -184,8 +188,8 @@ SELECT startpoint, endpoint FROM rides LIMIT 5;
 SELECT gpscoord FROM stations LIMIT 5;
 
 -- 6b. Missing points and same start/end point (customer rides).
--- Found: no NULL points; 199,954 same-point rides
---        (153,321 bike, 46,616 e-bike, 13 step, 4 scooter).
+-- Found: no NULL points; 6 same-point rides (5 step, 1 scooter), all with duration > 0.
+--        Before the cleanup: 199,954 (153,321 bike, 46,616 e-bike, 13 step, 4 scooter).
 -- Note: ~= is the equality operator for the point type.
 SELECT bl.biketypeid,
        COUNT(*) FILTER (WHERE r.startpoint IS NULL)       AS no_start_point,
@@ -199,8 +203,8 @@ GROUP BY bl.biketypeid
 ORDER BY bl.biketypeid;
 
 -- 6c. Same-station bike rides are not real round trips.
--- Found: 199,937 rides, longest duration 0 s, none > 30 min
---        -> not round trips but invalid rides (duration <= 0), excluded from all analyses.
+-- Found: 0 rides: they all had a duration <= 0 and were deleted with the cleanup.
+--        Before the cleanup: 199,937 rides, longest duration 0 s, none > 30 min.
 SELECT COUNT(*)                                                               AS same_station,
        COUNT(*) FILTER (WHERE r.endtime - r.starttime > INTERVAL '30 minutes') AS longer_than_30_min,
        MIN(r.endtime - r.starttime)                                           AS shortest,
@@ -445,3 +449,15 @@ SELECT subscriptiontypeid,
 FROM sr
 GROUP BY subscriptiontypeid
 ORDER BY subscriptiontypeid;
+
+
+-- =====================================================================
+-- 11. Cleanup of the source (client's request, see questions.md ronde 5)
+-- Rides with a duration of 0 or a negative duration are a simulation error.
+-- WARNING: this deletes rows. Already executed on the velo database;
+-- running it again deletes nothing. Rebuild fact_ride afterwards.
+-- =====================================================================
+
+delete FROM rides
+WHERE starttime = endtime
+  or  endtime < starttime;

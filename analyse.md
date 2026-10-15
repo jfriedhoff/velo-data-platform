@@ -36,7 +36,7 @@
 
 **Definitie: Afgelopen maand:** een voortschrijdende maand tot de referentiedatum (`calendar_date >= referentiedatum - 1 maand`), geen vorige kalendermaand. De referentiedatum is een parameter: standaard `CURRENT_DATE`; bij een historische dataset de datum van de laatste rit. Omdat een slot slijt bij zowel het nemen als het terugbrengen van een voertuig, tellen we start- én eindsloten.
 
-**Definitie: Geldige rit:** een klantrit met een duur > 0. Een negatieve duur is een fout in de bron: als workaround slaat de ETL de absolute waarde op, zodat enkel ritten met een duur van 0 ongeldig zijn. Ongeldige ritten worden wel geladen, maar uitgesloten uit alle analyses. Voor analyses over afstand en snelheid tellen bovendien enkel ritten met `distance_km` > 0: bij een rondrit (zelfde start- en eindpunt) zegt de hemelsbrede afstand niets over de gereden afstand.
+**Definitie: Geldige rit:** een klantrit met een duur > 0. Ritten met een duur van 0 of een negatieve duur waren een fout in de simulatie van het bronsysteem en zijn op vraag van de klant uit de bron verwijderd (zie 2.3 "Ongeldige ritten"); ze komen dus niet in het feit. Voor analyses over afstand en snelheid tellen bovendien enkel ritten met `distance_km` > 0: bij een rondrit (zelfde start- en eindpunt) zegt de hemelsbrede afstand niets over de gereden afstand.
 
 **Definitie: Gemiddeld aantal ritten per dag:** per groep (in/buiten Velo-gebied) het aantal geldige ritten ÷ het aantal klanten in de groep met minstens één geldige rit ÷ het aantal dagen van de eerste tot en met de laatste geldige rit van de groep. Door te delen door het aantal klanten weegt het verschil in grootte tussen de groepen niet mee. We vergelijken de groepen, niet individuele klanten. De groep van een rit volgt uit de klantversie die geldig was bij de rit.
 
@@ -74,7 +74,7 @@ Surrogaatsleutels worden gegenereerd met identity generation. `dim_lock` en `dim
 | vehicle_type_SK | `rides.vehicleid` → `vehicles.bikelotid` → `bikelots.biketypeid` → `dim_vehicle_type.vehicle_type_SK` | Opzoeking op `vehicle_type_id` |
 | start_lock_SK | `rides.startlockid` → `dim_lock.lock_SK` | Opzoeking op `lock_id`; NULL → `-1` (Geen slot) |
 | end_lock_SK | `rides.endlockid` → `dim_lock.lock_SK` | Opzoeking op `lock_id`; NULL → `-1` (Geen slot) |
-| duration_minutes | `rides.starttime`, `rides.endtime` | Absolute waarde van `endtime - starttime` in minuten, afgerond op 2 decimalen. De absolute waarde is een workaround voor ritten die in de bron vóór hun starttijd eindigen (fout in de bron) |
+| duration_minutes | `rides.starttime`, `rides.endtime` | `endtime - starttime` in minuten, afgerond op 2 decimalen |
 | distance_km | `rides.startpoint`, `rides.endpoint` | Berekend in de bron met `haversine_km(startpoint[0], startpoint[1], endpoint[0], endpoint[1])`; `point` bevat (breedtegraad, lengtegraad). De functie is aangepast zodat afstand 0 werkt: het argument van `ACOS` wordt begrensd met `LEAST(1, ...)`. Ze wordt eenmalig, los van de ETL, in de bron geïnstalleerd met `DWH/helper_functions/haversine_km.sql` |
 
 #### 2.2.2. dim_date
@@ -83,7 +83,7 @@ Surrogaatsleutels worden gegenereerd met identity generation. `dim_lock` en `dim
 |:--|:--|:--|
 | date_SK | Gegenereerd in het datawarehouse (identity, start bij 0) | — |
 | date_int | Afgeleid uit `calendar_date`: `YYYYMMDD` als getal | — |
-| calendar_date | Gegenereerd: elke dag van 2009-01-01 t.e.m. 2023-12-31 (bereik uit het voorbeeld; dekt alle ritten, ook de ongeldige uit 2015). Bij nieuwere ritten wordt de einddatum uitgebreid | — |
+| calendar_date | Gegenereerd: elke dag van 2009-01-01 t.e.m. 2023-12-31 (bereik uit het voorbeeld; dekt alle ritten). Bij nieuwere ritten wordt de einddatum uitgebreid | — |
 | calendar_year | Afgeleid uit `calendar_date` | — |
 | calendar_month | Afgeleid uit `calendar_date`: naam van de maand | — |
 | month_of_year | Afgeleid uit `calendar_date`: maandnummer (sortering) | — |
@@ -178,7 +178,7 @@ De vaste rij `-1` heeft `lock_id` = `-1`, de waarde "Geen slot" in `station_nr`,
 
 ### 2.3. Ontbrekende of onduidelijke bronmappings
 
-Bevestigd door de klant (JVO): SCD2-aanpak klanten (inclusief nieuwe versie bij wijziging van het Velo-gebied), definitie Velo-gebied, haversine, uitsluiten dienstritten, 'Geen slot'-rij met negatieve SK, weerbron, definitie aangenaam weer, identity-SK en volledige overname van de datumdimensie uit Examples/DWH, referentiedatum voor de testdata, incrementele extractie op `rideid`, uitsluiten van ongeldige ritten uit alle analyses, gemiddeld aantal ritten per klant per dag, installatie van `haversine_km` los van de ETL. Zie `questions.md` voor alle vragen en antwoorden.
+Bevestigd door de klant (JVO): SCD2-aanpak klanten (inclusief nieuwe versie bij wijziging van het Velo-gebied), definitie Velo-gebied, haversine, uitsluiten dienstritten, 'Geen slot'-rij met negatieve SK, weerbron, definitie aangenaam weer, identity-SK en volledige overname van de datumdimensie uit Examples/DWH, referentiedatum voor de testdata, incrementele extractie op `rideid`, verwijderen van ritten met een duur van 0 of een negatieve duur uit de bron, gemiddeld aantal ritten per klant per dag, installatie van `haversine_km` los van de ETL. Zie `questions.md` voor alle vragen en antwoorden.
 
 - **Afstand:** er zijn geen routegegevens; `distance_km` is de hemelsbrede afstand tussen start- en eindpunt, berekend met de aangeleverde functie `haversine_km`. Door afrondingsfouten kan het argument van `ACOS` bij afstand 0 net boven 1 uitkomen; de functie begrenst dit argument op 1. De aangepaste functie staat in `DWH/helper_functions/haversine_km.sql` en wordt eenmalig in de brondatabank geïnstalleerd, los van de ETL: een notebook die in de bron schrijft gaat in tegen de scheiding van verantwoordelijkheden.
 - **Weer:** bron is de map `weather` met ruwe OpenWeather-responses (JSON), aangevuld met een `zipCode`. De responses zijn zelf aangemaakt: per postcode van een station drie responses op tijdstippen van ritten, zodat elk weertype minstens één keer gekoppeld wordt. Gebruikte velden: `zipCode`, `dt` (Unix-tijd in UTC), `timezone` (offset in seconden), `weather[0].id`, `main.temp` (in Kelvin), `sys.sunrise` en `sys.sunset`. Classificatie per response:
@@ -196,12 +196,13 @@ Bevestigd door de klant (JVO): SCD2-aanpak klanten (inclusief nieuwe versie bij 
 - **Klanten zonder ritten:** `dim_customer` bevat alle klanten, ook wie nooit reed, omdat de vraag "Waar wonen de meeste klanten?" over alle geregistreerde klanten gaat.
 - **Velo-gebied:** niet aanwezig in de bron; afgeleid uit de postcodes van de stations. Het Velo-gebied wordt bij elke laadronde herberekend: opent er een station in een nieuwe postcode, dan krijgen de klanten met die postcode een nieuwe versie, ook al wijzigt hun eigen record niet. Omdat `stations` geen openingsdatum bevat, start die versie op de datum van de laadronde.
 - **Incrementeel laden:** het feit leest uit de bron enkel ritten met een `rideid` hoger dan de hoogste `ride_id` in het feit (parameter `incremental_extract`); de klant bevestigde dat een nieuwe rit altijd een hogere `rideid` krijgt. De `MERGE` op `ride_id` voegt enkel ritten toe die nog niet in het feit zitten en wijzigt bestaande ritten niet. `dim_customer` detecteert wijzigingen met een MD5-hash over alle SCD2-kolommen (`street`, `house_number`, `zipcode`, `city`, `is_in_velo_area`), berekend op de bron én op de huidige versie (`is_current = 'Y'`). Omdat `is_in_velo_area` bij elke laadronde opnieuw berekend wordt, valt ook een nieuw station in de postcode van een klant onder deze controle. Verschilt de hash, dan wordt de huidige versie afgesloten en een nieuwe toegevoegd.
+- **Ongeldige ritten:** door een fout in de simulatie van het bronsysteem hadden veel ritten een duur van 0 of een negatieve duur. Op vraag van de klant zijn die ritten uit de bron verwijderd met `DELETE FROM rides WHERE starttime = endtime OR endtime < starttime`, omdat ze de resultaten van de analysequery's te sterk zouden beïnvloeden. Ritten die al in het feit zaten, verdwijnen niet vanzelf: de incrementele load voegt enkel ritten toe. Het feit wordt daarom na de opkuis opnieuw volledig geladen.
 - **Eigen vraag S1:** Voor de eigen vraag S1 tellen enkel ritten met een start- én eindslot; ritten op slot -1 worden uitgesloten.
 
 
 ### 2.4. Opvallende patronen in de testdata
 
-- 199.954 klantritten starten en eindigen op hetzelfde punt. Bij fietsen (199.937) is dat telkens hetzelfde station met een duur van 0 seconden of minder: geen echte rondritten, maar vermoedelijk geannuleerde ontleningen. Die fietsritten zijn ongeldig (zie "Geldige rit"). De overige 17 (Step en Scooter) hebben afstand 0 en tellen niet mee voor afstand en snelheid.
+- Na het verwijderen van de ritten met een duur van 0 of een negatieve duur (zie 2.3 "Ongeldige ritten") blijven 3.723.661 klantritten over. Daarvan starten en eindigen er nog 6 op hetzelfde punt (5 Step, 1 Scooter), met een duur > 0; ze hebben afstand 0 en tellen niet mee voor afstand en snelheid.
 - 2.960 ritten met een fiets of e-bike hebben geen eindslot; het zijn allemaal dienstritten, die niet in het feit geladen worden.
-- 13 klantritten eindigen vóór ze starten; het zijn de enige ritten uit 2015, met een vermoedelijk foutieve starttijd. Volgens de klant is dit een fout in de bron; als workaround slaat de ETL de absolute waarde van de duur op (zie "Geldige rit"). Zonder deze 13 ritten lopen de geldige ritten van 2019-09-21 tot 2023-09-15.
+- De klantritten lopen van 2019-09-21 tot 2023-09-15. De 13 ritten uit 2015, die eindigden vóór ze startten, zijn met de opkuis uit de bron verwijderd.
 - 3.504 klanten hervatten het rijden na een pauze van minstens 6 maanden; een gestopte klant is dus een momentopname.
