@@ -24,6 +24,6 @@ WHERE r.rideid = (SELECT MAX(r2.rideid)
                   JOIN subscriptions s ON s.subscriptionid = r2.subscriptionid
                   WHERE s.userid = 1);
 
--- Undo, then rebuild dim_customer and fact_ride:
--- DELETE FROM rides WHERE starttime = TIMESTAMP '2023-09-20 10:00';
--- UPDATE velo_users SET street = 'Somméstraat', number = '156' WHERE userid = 1;
+-- Undo:
+DELETE FROM rides WHERE starttime = TIMESTAMP '2023-09-20 10:00';
+UPDATE velo_users SET street = 'Somméstraat', number = '156' WHERE userid = 1;
