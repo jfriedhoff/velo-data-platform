@@ -17,7 +17,7 @@ docker compose up
 4. Go to the hosts file in your OS(in Windows located in C:\Windows\System32\drivers\etc\hosts, in Linux /etc/hosts)
 5. Add the following line to the hostfile: 
 ```
-172.0.0.1    kafka
+127.0.0.1    kafka
 ```
 This translates the kafka hostname to the local IP address.
 
