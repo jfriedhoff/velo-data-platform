@@ -40,41 +40,45 @@ KAFKA_SERVERS = "127.0.0.1:9092"
 TOPIC = "movingsense"
 
 # --- Fleet ---------------------------------------------------------------------
-N_VEHICLES = 500                  # number of bikes with a sensor module
-MEASUREMENTS_PER_MINUTE = 1       # per bike in use; the assignment says 1
-                                  # (2 = two per minute, 0.5 = one every two minutes)
+N_VEHICLES = 500  # number of bikes with a sensor module
+MEASUREMENTS_PER_MINUTE = 1  # per bike in use; the assignment says 1
+# (2 = two per minute, 0.5 = one every two minutes)
 
 # Chance that a bike carries a sensor (independent per sensor). A bike that ends
 # up with none gets one random sensor, so every bike measures something.
 SENSOR_CHANCE = {
-    "GELUID":      0.60,
-    "FIJNSTOF":    0.50,
+    "GELUID": 0.60,
+    "FIJNSTOF": 0.50,
     "TEMPERATUUR": 0.70,
 }
 
 # --- Riding --------------------------------------------------------------------
 # Bikes ride around instead of jumping: a bike keeps its position between minutes.
-SPEED_KMH = 15                    # average cycling speed (varies per bike, 7-25 km/h)
-TRIP_MINUTES = (5, 25)            # length of a trip, uniform between these
-STOP_CHANCE = 0.04                # chance per minute that a riding bike stops briefly
-STOP_MINUTES = (1, 3)             # how long such a stop lasts (traffic light, shop)
-TURN_DEGREES = 35                 # typical change of direction per minute
-BUSY_PREFERENCE = 3               # how strongly bikes steer to busy places (centre, main
-                                  # roads); 3 keeps them as concentrated as the sampling
-                                  # weights, lower = they spread out to the outskirts
+SPEED_KMH = 15  # average cycling speed (varies per bike, 7-25 km/h)
+TRIP_MINUTES = (5, 25)  # length of a trip, uniform between these
+STOP_CHANCE = 0.04  # chance per minute that a riding bike stops briefly
+STOP_MINUTES = (1, 3)  # how long such a stop lasts (traffic light, shop)
+TURN_DEGREES = 35  # typical change of direction per minute
+BUSY_PREFERENCE = 3  # how strongly bikes steer to busy places (centre, main
+# roads); 3 keeps them as concentrated as the sampling
+# weights, lower = they spread out to the outskirts
 
 # --- Crossing the Schelde -----------------------------------------------------
 # Bikes never ride over water, so they cross the Schelde through tunnels.
 # Entrances as (lat, lon), approximate; each is snapped to the nearest land cell.
 # While a bike is in a tunnel it sends nothing (LoRa does not reach underground).
 TUNNELS = [
-    {"name": "Sint-Annatunnel",       # pedestrian/bike tunnel, 572 m, walking speed
+    {"name": "Sint-Annatunnel",  # pedestrian/bike tunnel, 572 m, walking speed
      "entrances": [(51.2188, 4.3966),  # Sint-Jansvliet (right bank)
-                   (51.2208, 4.3824)], # Frederik van Eedenplein (left bank)
+                   (51.2208, 4.3824)],  # Frederik van Eedenplein (left bank)
      "minutes": 3},
+    {"name": "Kennedytunnel",
+     "entrances": [(51.2039, 4.3750),   # D'Herbouvillekaai (right bank)
+                   (51.2082, 4.3687)],  # Beatrijslaan (left bank)
+     "minutes": 5}
 ]
-TUNNEL_RADIUS_M = 300             # a riding bike this close to an entrance may take the tunnel
-TUNNEL_CHANCE = 0.15              # chance per minute that such a bike goes through
+TUNNEL_RADIUS_M = 300  # a riding bike this close to an entrance may take the tunnel
+TUNNEL_CHANCE = 0.15  # chance per minute that such a bike goes through
 
 # --- Distribution over the day (local time) ------------------------------------
 # One value per hour, index 0 = 00:00 ... 23 = 23:00. Values between two hours
@@ -90,16 +94,16 @@ ACTIVITY_WEEKEND = [0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.17, 0.28, 0.38, 
 #
 # Traffic intensity (about 0.15 at night, 1 at the evening rush): scales how much
 # extra noise and fine dust a road causes.
-TRAFFIC_WEEKDAY  = [0.15, 0.15, 0.15, 0.15, 0.15, 0.16, 0.23, 0.60, 0.92, 0.76, 0.55, 0.53,
-                    0.57, 0.59, 0.61, 0.66, 0.84, 1.07, 1.02, 0.67, 0.39, 0.25, 0.15, 0.15]
-TRAFFIC_WEEKEND  = [0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.27, 0.38, 0.48, 0.57, 0.65,
-                    0.70, 0.74, 0.75, 0.74, 0.70, 0.65, 0.57, 0.48, 0.38, 0.27, 0.15, 0.15]
+TRAFFIC_WEEKDAY = [0.15, 0.15, 0.15, 0.15, 0.15, 0.16, 0.23, 0.60, 0.92, 0.76, 0.55, 0.53,
+                   0.57, 0.59, 0.61, 0.66, 0.84, 1.07, 1.02, 0.67, 0.39, 0.25, 0.15, 0.15]
+TRAFFIC_WEEKEND = [0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.27, 0.38, 0.48, 0.57, 0.65,
+                   0.70, 0.74, 0.75, 0.74, 0.70, 0.65, 0.57, 0.48, 0.38, 0.27, 0.15, 0.15]
 
 # --- Weather (shared by the whole city, drifts slowly) -------------------------
-WEATHER_TEMP_STD = 3.0            # °C: typical deviation from the normal temperature
-WEATHER_TEMP_DAYS = 3             # how long a warm or cold spell typically lasts
-WEATHER_PM_STD = 6.0              # µg/m³: typical deviation in fine dust
-WEATHER_PM_DAYS = 1               # how long a smoggy or clean period typically lasts
+WEATHER_TEMP_STD = 3.0  # °C: typical deviation from the normal temperature
+WEATHER_TEMP_DAYS = 3  # how long a warm or cold spell typically lasts
+WEATHER_PM_STD = 6.0  # µg/m³: typical deviation in fine dust
+WEATHER_PM_DAYS = 1  # how long a smoggy or clean period typically lasts
 
 # --- Events (temporary hotspots) -----------------------------------------------
 # per_day:       expected number of events per day (only on days the event can occur)
@@ -132,21 +136,21 @@ EVENT_TYPES = {
         extra={"GELUID": 8, "FIJNSTOF": 15, "TEMPERATUUR": 0.3},
         where="road", per_day_per_roadworks=2.0),
 }
-ROADWORKS_DISTANCE_M = 50         # a construction site this close to a major road = roadworks
-JAM_NEAR_ROADWORKS_M = 300        # jams caused by roadworks start within this distance
+ROADWORKS_DISTANCE_M = 50  # a construction site this close to a major road = roadworks
+JAM_NEAR_ROADWORKS_M = 300  # jams caused by roadworks start within this distance
 
 # --- Message delivery (LoRa) ---------------------------------------------------
-LATE_FRACTION = 0.03              # share of messages that arrive late
-LATE_DELAY_MIN = (1, 6)           # delay in minutes (watermark is 3 min, so some are too late)
-DROP_FRACTION = 0.01              # share of messages that never arrive
+LATE_FRACTION = 0.03  # share of messages that arrive late
+LATE_DELAY_MIN = (1, 6)  # delay in minutes (watermark is 3 min, so some are too late)
+DROP_FRACTION = 0.01  # share of messages that never arrive
 
 # --- Run -----------------------------------------------------------------------
-BACKFILL_DAYS = 7                 # history generated at startup, then live
-SEED = None                       # set a number for reproducible runs
+BACKFILL_DAYS = 7  # history generated at startup, then live
+SEED = None  # set a number for reproducible runs
 
 # --- Zones (must match the Spark job) ------------------------------------------
-ZONE_LAT_STEP = 0.000054          # ~6.0 m north-south
-ZONE_LON_STEP = 0.000086          # ~6.0 m east-west at 51.2 degrees -> zones of ~36 m²
+ZONE_LAT_STEP = 0.000054  # ~6.0 m north-south
+ZONE_LON_STEP = 0.000086  # ~6.0 m east-west at 51.2 degrees -> zones of ~36 m²
 # =============================================================================
 
 TZ = ZoneInfo("Europe/Brussels")
@@ -160,8 +164,8 @@ rng = np.random.default_rng(SEED)
 c = np.load("antwerp_cells.npz")
 X, Y = c["x"], c["y"]
 CELL = float(c["cell"])
-on_water = c["d_water"] < 1.0     # cell centre lies inside a river, dock or pond
-cdf = np.cumsum(np.where(on_water, 0.0, c["weight"]))   # bikes never measure on water
+on_water = c["d_water"] < 1.0  # cell centre lies inside a river, dock or pond
+cdf = np.cumsum(np.where(on_water, 0.0, c["weight"]))  # bikes never measure on water
 cdf /= cdf[-1]
 
 in_park = (c["d_park"] < 1.0).astype(float)
@@ -181,7 +185,7 @@ M_PER_DEG_LON = 111_320.0 * np.cos(np.radians(LAT.mean()))  # ~69,800 m in Antwe
 
 # Raster to find the cell under any (x, y) quickly; -1 = outside Antwerp or on water.
 WEIGHT = np.where(on_water, 0.0, c["weight"])
-STEER = WEIGHT ** BUSY_PREFERENCE   # attractiveness of a cell for a riding bike
+STEER = WEIGHT ** BUSY_PREFERENCE  # attractiveness of a cell for a riding bike
 GX0, GY0 = X.min(), Y.min()
 _cols = np.rint((X - GX0) / CELL).astype(np.int64)
 _rows = np.rint((Y - GY0) / CELL).astype(np.int64)
@@ -224,7 +228,7 @@ def time_factors(t_local):
     weekend = t_local.weekday() >= 5
     activity = hourly(ACTIVITY_WEEKEND if weekend else ACTIVITY_WEEKDAY, h)
     traffic = hourly(TRAFFIC_WEEKEND if weekend else TRAFFIC_WEEKDAY, h)
-    day = max(0.0, math.sin(math.pi * (h - 6) / 16))     # daylight: >0 between 06h and 22h
+    day = max(0.0, math.sin(math.pi * (h - 6) / 16))  # daylight: >0 between 06h and 22h
     night = 1.0 - day
     doy = t_local.timetuple().tm_yday
     seasonal = 11 - 7 * math.cos(2 * math.pi * (doy - 15) / 365)
@@ -260,15 +264,15 @@ class Fleet:
         no_sensor = ~self.sensors.any(axis=1)
         self.sensors[no_sensor, rng.integers(0, 3, no_sensor.sum())] = True
 
-        start = np.searchsorted(cdf, rng.random(n))         # park bikes where people are
+        start = np.searchsorted(cdf, rng.random(n))  # park bikes where people are
         self.x = X[start] + rng.uniform(-CELL / 2, CELL / 2, n)
         self.y = Y[start] + rng.uniform(-CELL / 2, CELL / 2, n)
         self.heading = rng.uniform(0, 2 * np.pi, n)
-        self.speed = np.clip(rng.normal(SPEED_KMH, 3, n), 7, 25) * 1000 / 60   # m/min
-        self.trip_left = np.zeros(n, dtype=np.int64)        # minutes left; 0 = parked
-        self.stop_left = np.zeros(n, dtype=np.int64)        # minutes left of a stop
-        self.tunnel_left = np.zeros(n, dtype=np.int64)      # minutes left in a tunnel
-        self.tunnel_cool = np.zeros(n, dtype=np.int64)      # no new tunnel before this hits 0
+        self.speed = np.clip(rng.normal(SPEED_KMH, 3, n), 7, 25) * 1000 / 60  # m/min
+        self.trip_left = np.zeros(n, dtype=np.int64)  # minutes left; 0 = parked
+        self.stop_left = np.zeros(n, dtype=np.int64)  # minutes left of a stop
+        self.tunnel_left = np.zeros(n, dtype=np.int64)  # minutes left in a tunnel
+        self.tunnel_cool = np.zeros(n, dtype=np.int64)  # no new tunnel before this hits 0
 
     def step(self, activity):
         """Advance one minute. Returns the bikes in use that can send (not in a
@@ -333,7 +337,7 @@ class Fleet:
         self.x[m[can]] = nx[rows, pick[can]]
         self.y[m[can]] = ny[rows, pick[can]]
         self.heading[m[can]] = ang[rows, pick[can]]
-        self.heading[m[~can]] += np.pi                      # dead end: turn around
+        self.heading[m[~can]] += np.pi  # dead end: turn around
 
         self.trip_left[active] -= 1
         return active[~silent[active]], x0, y0, self.x.copy(), self.y.copy()
@@ -346,11 +350,11 @@ class Event:
     name: str
     x: float
     y: float
-    sigma: float          # spatial spread in metres
+    sigma: float  # spatial spread in metres
     start: datetime
     end: datetime
-    amp: np.ndarray       # extra value per quantity at the event centre
-    roadworks: bool = False   # construction site next to a major road
+    amp: np.ndarray  # extra value per quantity at the event centre
+    roadworks: bool = False  # construction site next to a major road
 
     def contribution(self, t, x, y, q):
         frac = (t - self.start) / (self.end - self.start)
@@ -361,15 +365,13 @@ class Event:
         return envelope * np.exp(-d2 / (2 * self.sigma ** 2)) * self.amp[q]
 
 
-
-
 def random_cell():
     return int(np.searchsorted(cdf, rng.random()))
 
 
 def make_event(kind, cfg, t, events, near=None):
     on_road = False
-    if near is not None:                                   # a jam caused by roadworks
+    if near is not None:  # a jam caused by roadworks
         d = np.hypot(X[ROAD_CELLS] - near.x, Y[ROAD_CELLS] - near.y)
         close = ROAD_CELLS[d < JAM_NEAR_ROADWORKS_M]
         if close.size == 0:
@@ -377,7 +379,7 @@ def make_event(kind, cfg, t, events, near=None):
         i = rng.choice(close)
         x, y, name = X[i], Y[i], f"{kind} (roadworks)"
     elif cfg["where"] == "venue" and len(VENUES_XY):
-        busy = {e.name for e in events}                    # one concert per venue at a time
+        busy = {e.name for e in events}  # one concert per venue at a time
         free = [k for k in range(len(VENUES_XY)) if f"{kind} @ {VENUE_NAMES[k]}" not in busy]
         if not free:
             return None
@@ -391,12 +393,12 @@ def make_event(kind, cfg, t, events, near=None):
     ev = Event(kind, name, x + rng.normal(0, 30), y + rng.normal(0, 30),
                rng.uniform(*cfg["radius_m"]), t, t + duration,
                np.array([cfg["extra"][qn] for qn in QUANTITIES]))
-    if kind == "construction":                             # next to a major road?
+    if kind == "construction":  # next to a major road?
         j0 = cell_at(np.array([ev.x]), np.array([ev.y]))[0]
         ev.roadworks = bool(on_road or (j0 >= 0 and c["d_road"][j0] < ROADWORKS_DISTANCE_M))
         if ev.roadworks:
             ev.name = f"{kind} (roadworks)"
-    j = int(np.argmin((X - ev.x) ** 2 + (Y - ev.y) ** 2))      # nearest cell
+    j = int(np.argmin((X - ev.x) ** 2 + (Y - ev.y) ** 2))  # nearest cell
     ev_lat = LAT[j] + (ev.y - Y[j]) / M_PER_DEG_LAT
     ev_lon = LON[j] + (ev.x - X[j]) / M_PER_DEG_LON
     print(f"[event] {ev.name} at lat {ev_lat:.5f}, lon {ev_lon:.5f}, "
@@ -413,7 +415,7 @@ def maybe_spawn(t, events):
         if not any(a <= h < b for a, b in cfg["hours"]):
             continue
         window_minutes = sum(b - a for a, b in cfg["hours"]) * 60
-        if rng.random() < cfg["per_day"] / window_minutes:   # chance per minute
+        if rng.random() < cfg["per_day"] / window_minutes:  # chance per minute
             ev = make_event(kind, cfg, t, events)
             if ev is not None:
                 events.append(ev)
@@ -451,7 +453,7 @@ def tick(t, events, fleet):
     x = x0[bike] + (x1[bike] - x0[bike]) * f
     y = y0[bike] + (y1[bike] - y0[bike]) * f
     i = cell_at(x, y)
-    off = i < 0                                    # path crossed water: use the start position
+    off = i < 0  # path crossed water: use the start position
     x[off], y[off] = x0[bike][off], y0[bike][off]
     i[off] = cell_at(x[off], y[off])
     # offset within a cell is at most a few metres: metres to degrees locally is exact enough
@@ -484,7 +486,7 @@ def tick(t, events, fleet):
 
     return [
         (
-            f"{zi}_{zj}",                              # key: ~36 m² zone
+            f"{zi}_{zj}",  # key: ~36 m² zone
             {
                 "tijdstip": (t + timedelta(seconds=s)).isoformat(timespec="seconds"),
                 "locatie": {"lat": la, "lon": lo},
@@ -525,7 +527,7 @@ def main():
     t = datetime.now(timezone.utc).replace(second=0, microsecond=0) \
         - timedelta(days=BACKFILL_DAYS)
     events = []
-    pending = []                      # heap of late messages: (arrival, seq, key, msg)
+    pending = []  # heap of late messages: (arrival, seq, key, msg)
     seq = itertools.count()
     sent = late = dropped = ticks = 0
     print(f"Starting at {t.astimezone(TZ)}, backfilling {BACKFILL_DAYS} days...")
@@ -534,7 +536,7 @@ def main():
         t_end = t + timedelta(minutes=1)
         now = datetime.now(timezone.utc)
         live = t_end > now
-        if live:                      # send a minute only once it has passed
+        if live:  # send a minute only once it has passed
             producer.flush()
             time.sleep((t_end - now).total_seconds())
 
@@ -554,7 +556,7 @@ def main():
                 send(key, msg)
                 sent += 1
 
-        while pending and pending[0][0] <= t_end:   # late messages that "arrive" now
+        while pending and pending[0][0] <= t_end:  # late messages that "arrive" now
             _, _, key, msg = heapq.heappop(pending)
             send(key, msg)
             sent += 1
