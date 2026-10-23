@@ -1,4 +1,5 @@
 /spark-warehouse/
+ElasticSpark/generator/cache/
 # PyCharm drops its Jupyter/debug helper libs in the mounted project root
 *-pycharm-support-libs/
 /sparkSQLDemo.ipynb
