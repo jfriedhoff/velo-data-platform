@@ -115,11 +115,13 @@ Op exact één coördinaat valt (bijna) nooit een meting, dus nemen we een perim
 
 - **Filter:** `term` op de grootheid (`GELUID`), `geo_distance` van 100 m rond het coördinaat (Groenplaats, 51.2189 / 4.4011), `range` op de laatste 7 dagen.
 - **Aggregation:** `date_histogram` met een bucket per uur (in Belgische tijd) = één tijdstip; daarin `avg` van `meetwaarde`.
-- Aanpassen: `grootheid`, `lat`/`lon`, `distance` en `fixed_interval`.
+- Aanpassen: `grootheid`, `lat`/`lon`, `distance` en `fixed_interval`. `now-7d` is relatief: de query werkt na elke reset zonder aanpassing.
+- Afweging perimeter/interval: een kleinere perimeter of korter interval is lokaler, maar met 500 fietsen valt er dan ~0 metingen per bucket. 100 m en 1 uur geven nu al maar 1 à 3 metingen per uur (zie testresultaat). De `doc_count` per bucket staat in het resultaat en toont hoe dun een bucket is.
 
 ### Vraag 2: heatmap van één grootheid voor één tijdstip van 5 minuten (`q2_heatmap_grootheid_5_minuten.json`)
 
-- **Filter:** `term` op de grootheid (`FIJNSTOF`) en een `range` van 5 minuten: `now-10m` tot `now-5m`, het laatste venster dat (bijna) volledig binnen is. De generator stuurt elke minuut pas na afloop en LoRa-berichten komen tot 6 minuten te laat.
+- **Filter:** `term` op de grootheid (`FIJNSTOF`) en een `range` van 5 minuten: `now-12m` tot `now-7m`. De generator stuurt elke minuut pas na afloop en LoRa-berichten komen tot 6 minuten na die minuut binnen; een venster dat 7 minuten geleden eindigde is dus volledig.
+- Het venster is relatief, zodat de query na elke reset werkt zolang de generator live draait. Voor de vergelijking met Spark (tumbling windows op veelvouden van 5 minuten) vervang je het door een vast venster, bv. `"gte": "2026-10-27T10:00:00+01:00", "lt": "2026-10-27T10:05:00+01:00"`.
 - **Aggregation:** `geotile_grid` met precisie 22 en daarin `avg` van `meetwaarde`: één bucket per zone met de gemiddelde waarde. De bucket-key `22/x/y` is de kaarttegel (zoomniveau/kolom/rij).
 - **Resolutie:** een tegel op zoomniveau z is 40 075 km / 2^z breed aan de evenaar, maal cos(breedtegraad). Op 51,2° (cos = 0,626):
 
@@ -138,7 +140,9 @@ Op exact één coördinaat valt (bijna) nooit een meting, dus nemen we een perim
 
 | Query | Duur | Metingen | Buckets |
 |---|---|---|---|
-| Vraag 1 | 228 ms | 29 (GELUID, 100 m rond Groenplaats, 24 u) | 24 uren, meestal 1 meting per uur |
-| Vraag 2 | 162 ms | 375 (FIJNSTOF, 5 min) | 373 zones |
+| Vraag 1 | 54–228 ms | 29–78 (GELUID, 100 m rond Groenplaats, 24 u) | 24–25 uren, 1 à 3 metingen per uur |
+| Vraag 2 | 36–162 ms | 326–375 (FIJNSTOF, 5 min) | 318–373 zones |
+
+Twee runs (elke generatorrun is willekeurig).
 
 Met 500 fietsen is de data dun: in de heatmap valt per zone bijna altijd maar één meting, zodat het "gemiddelde" meestal één waarde is. Meer fietsen in de generator (`N_VEHICLES`) maakt beide analyses zinvoller.

@@ -4,7 +4,7 @@
     "bool": {
       "filter": [
         { "term": { "grootheid": "FIJNSTOF" } },
-        { "range": { "@timestamp": { "gte": "now-10m", "lt": "now-5m" } } }
+        { "range": { "@timestamp": { "gte": "now-12m", "lt": "now-7m" } } }
       ]
     }
   },
