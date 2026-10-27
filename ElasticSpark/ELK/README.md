@@ -8,6 +8,9 @@ Generator → Kafka (topic `movingsense`) → **Logstash** → **Elasticsearch**
 | `logstash/pipeline/movingsense.conf` | Logstash-pipeline Kafka → Elasticsearch |
 | `elasticsearch/index_template.json` | Index template met vooraf vastgelegde mappings |
 | `elasticsearch/install_index_template.sh` | Installeert de template en maakt de data stream aan |
+| `queries/*.json` | Elasticsearch-queries (DSL) voor de analysevragen |
+| `kibana/movingsense_saved_objects.ndjson` | Kibana-export: data view, Lens (vraag 1), map (vraag 2), dashboard |
+| `kibana/import_saved_objects.sh` | Importeert die export in Kibana |
 
 ## Opstarten
 
@@ -145,4 +148,43 @@ Op exact één coördinaat valt (bijna) nooit een meting, dus nemen we een perim
 
 Twee runs (elke generatorrun is willekeurig).
 
+Lege uren bij vraag 1 vallen vooral 's avonds en 's nachts (bv. 20:00, 21:00, 00:00–04:00), wanneer weinig fietsen rijden; met zo weinig metingen kan ook overdag een uur leeg zijn (in de tweede run 09:00).
+
 Met 500 fietsen is de data dun: in de heatmap valt per zone bijna altijd maar één meting, zodat het "gemiddelde" meestal één waarde is. Meer fietsen in de generator (`N_VEHICLES`) maakt beide analyses zinvoller.
+
+## Analysevragen: Kibana (`kibana/`)
+
+Importeren (Kibana op http://localhost:5601): `ElasticSpark/ELK/kibana/import_saved_objects.sh`. Daarna: Dashboards → **MovingSense - Analysevragen (S1)**.
+
+| Object | Id | Inhoud |
+|---|---|---|
+| Data view | `movingsense` | `metrics-movingsense-*`, tijdveld `@timestamp` |
+| Lens | `movingsense-q1` | Vraag 1 |
+| Map | `movingsense-q2` | Vraag 2 |
+| Dashboard | `movingsense-dashboard` | Beide vragen samen |
+
+### Vraag 1: Lens-lijngrafiek
+
+- Zelfde filters als de DSL-query: KQL `grootheid : "GELUID"` en een custom filter (Query DSL) `geo_distance` 100 m rond Groenplaats; `@timestamp` per uur.
+- Linkeras: gemiddelde meetwaarde (dB). Rechteras: aantal metingen per uur, zodat zichtbaar is op hoeveel metingen elk gemiddelde steunt. Uren zonder metingen zijn gaten in de lijn.
+- Het filterlabel toont "Warning": Kibana markeert zo een custom DSL-filter dat met de hand in een saved object staat. Het filter wordt wel toegepast: de grafiek toont maximaal 9 metingen per uur, net als de DSL-query (77 metingen in 24 u), tegenover 89.520 GELUID-metingen in heel Antwerpen.
+
+### Vraag 2: Maps-laag met gemiddelde per zone
+
+- Laag van het type *Clusters* (`ES_GEO_GRID` op `locatie`): dezelfde `geotile_grid` + `avg` als de DSL-query, met filter `grootheid : "FIJNSTOF"` en tijdvenster `now-12m` tot `now-7m`. Kleur = gemiddelde meetwaarde (geel → rood).
+- **Resolutie hangt af van het zoomniveau.** Kibana vraagt per kaarttegel op zoom z een `geotile_grid` met precisie z + delta (Coarse +2, Fine +3, Most fine +4, Super fine +8). Gemeten in de requests van Kibana (Inspect → Requests): op zoom 14 met *Super fine* gaat de request naar tegel `14/x/y` met `gridPrecision=8`, dus precisie 22 ≈ 36 m².
+
+  | Zoom (Super fine) | Precisie | Cel in Antwerpen | 10–100 m²? |
+  |---|---|---|---|
+  | 13 | 21 | ≈ 143 m² | te groot |
+  | **14** | **22** | **≈ 36 m²** | **ja** |
+  | 15 | 23 | ≈ 9 m² | te klein |
+
+- Daarom staat de kaart **vast op zoom 14** (min- en max-zoom 14 in de kaartinstellingen): zoomen zou de resolutie stilletjes veranderen.
+- Een cel van 6 m is op zoom 14 maar ~1 pixel. Elke cel wordt daarom getekend als **punt op het celmidden** (weergave "points" i.p.v. "grid"); de aggregatie blijft per cel van 36 m².
+- Het laagtype *Heat map* van Kibana is niet gebruikt: dat toont de dichtheid (aantal of som), niet het gemiddelde per zone.
+- De achtergrondkaart komt van de Elastic Maps Service (internet nodig). Zonder internet blijven de punten zichtbaar, enkel zonder straten.
+
+### Dashboard
+
+Het dashboard gebruikt standaard "Last 24 hours" (voor vraag 1). Het kaartpaneel heeft een eigen tijdsbereik (`now-12m` tot `now-7m`), zichtbaar als badge op het paneel, zodat de heatmap altijd over 5 minuten gaat.
