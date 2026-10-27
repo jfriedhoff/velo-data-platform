@@ -1,0 +1,31 @@
+{
+  "index_patterns": ["metrics-movingsense-*"],
+  "data_stream": {},
+  "priority": 500,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "tijdstip":   { "type": "date", "format": "strict_date_optional_time" },
+        "locatie":    { "type": "geo_point" },
+        "grootheid":  { "type": "keyword" },
+        "meetwaarde": { "type": "float" },
+        "data_stream": {
+          "properties": {
+            "type":      { "type": "constant_keyword" },
+            "dataset":   { "type": "constant_keyword" },
+            "namespace": { "type": "constant_keyword" }
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "description": "MovingSense sensormetingen (S1). Zie ElasticSpark/ELK/README.md voor de motivatie per veld."
+  }
+}
