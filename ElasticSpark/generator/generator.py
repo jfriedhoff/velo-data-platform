@@ -17,8 +17,14 @@ measurements of one zone end up in the same Kafka partition.
 
 LoRa behaviour is simulated: a small share of messages arrives late, some are lost.
 
+You may need to pip install tzdata
 Run precompute.py first if antwerp_cells.npz doesn't exist
+
+Usage:
+  python generator.py                      backfill BACKFILL_DAYS (7) days, then live
+  python generator.py --backfill-days 0    live only, no history
 """
+import argparse
 import heapq
 import itertools
 import json
@@ -27,6 +33,7 @@ import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -146,7 +153,7 @@ LATE_DELAY_MIN = (1, 6)  # delay in minutes (watermark is 3 min, so some are too
 DROP_FRACTION = 0.01  # share of messages that never arrive
 
 # --- Run -----------------------------------------------------------------------
-BACKFILL_DAYS = 7  # history generated at startup, then live
+BACKFILL_DAYS = 7  # history generated at startup, then live (default of --backfill-days)
 SEED = None  # set a number for reproducible runs
 
 # --- Zones (must match the Spark job) ------------------------------------------
@@ -162,7 +169,7 @@ GELUID, FIJNSTOF, TEMPERATUUR = 0, 1, 2
 rng = np.random.default_rng(SEED)
 
 # --- Precomputed grid ------------------------------------------------------------
-c = np.load("antwerp_cells.npz")
+c = np.load(Path(__file__).parent / "antwerp_cells.npz")  # next to this script, whatever the working directory
 X, Y = c["x"], c["y"]
 CELL = float(c["cell"])
 on_water = c["d_water"] < 1.0  # cell centre lies inside a river, dock or pond
@@ -511,6 +518,14 @@ errors = []
 
 
 def main():
+    parser = argparse.ArgumentParser(description="MovingSense data generator")
+    parser.add_argument("--backfill-days", type=float, default=BACKFILL_DAYS,
+                        help=f"days of history to send at startup before going live "
+                             f"(default {BACKFILL_DAYS}, 0 = live only)")
+    backfill_days = parser.parse_args().backfill_days
+    if backfill_days < 0:
+        parser.error("--backfill-days cannot be negative")
+
     print(f"Connecting to Kafka at {KAFKA_SERVERS}...")
     try:
         producer = KafkaProducer(
@@ -530,12 +545,12 @@ def main():
 
     # simulation clock in UTC (avoids DST problems); local time only for patterns
     t = datetime.now(timezone.utc).replace(second=0, microsecond=0) \
-        - timedelta(days=BACKFILL_DAYS)
+        - timedelta(days=backfill_days)
     events = []
     pending = []  # heap of late messages: (arrival, seq, key, msg)
     seq = itertools.count()
     sent = late = dropped = ticks = 0
-    print(f"Starting at {t.astimezone(TZ)}, backfilling {BACKFILL_DAYS} days...")
+    print(f"Starting at {t.astimezone(TZ)}, backfilling {backfill_days:g} days...")
 
     while True:
         t_end = t + timedelta(minutes=1)
