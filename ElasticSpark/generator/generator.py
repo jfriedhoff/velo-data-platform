@@ -49,7 +49,7 @@ KAFKA_SERVERS = "127.0.0.1:9092"
 TOPIC = "movingsense"
 
 # --- Fleet ---------------------------------------------------------------------
-N_VEHICLES = 20000  # number of bikes with a sensor module
+N_VEHICLES = 500  # number of bikes with a sensor module
 MEASUREMENTS_PER_MINUTE = 1  # per bike in use; the assignment says 1
 # (2 = two per minute, 0.5 = one every two minutes)
 
@@ -78,7 +78,7 @@ BUSY_PREFERENCE = 3  # how strongly bikes steer to busy places (centre, main
 # While a bike is in a tunnel it sends nothing (LoRa does not reach underground).
 TUNNELS = [
     {"name": "Sint-Annatunnel",  # pedestrian/bike tunnel, 572 m, walking speed
-     "entrances": [(51.2188, 4.3966),  # Sint-Jansvliet (right bank)
+     "entrances": [(51.2188, 4.3966),   # Sint-Jansvliet (right bank)
                    (51.2208, 4.3824)],  # Frederik van Eedenplein (left bank)
      "minutes": 3},
     {"name": "Kennedytunnel",
@@ -154,7 +154,7 @@ LATE_DELAY_MIN = (1, 6)  # delay in minutes (watermark is 3 min, so some are too
 DROP_FRACTION = 0.01  # share of messages that never arrive
 
 # --- Run -----------------------------------------------------------------------
-BACKFILL_DAYS = 7  # history generated at startup, then live (default of --backfill-days)
+BACKFILL_DAYS = 0  # history generated at startup, then live (default of --backfill-days)
 SEED = None  # set a number for reproducible runs
 
 # --- Zones (must match the Spark job) ------------------------------------------
