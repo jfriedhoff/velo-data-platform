@@ -1,0 +1,10 @@
+# Override for DockerSetup/elk_kafka/docker-compose.yml: Logstash runs the MovingSense
+# pipeline from this folder instead of the course example (topic "Test").
+# Paths are relative to the FIRST compose file (DockerSetup/elk_kafka).
+#
+# cd DockerSetup/elk_kafka
+# docker compose -f docker-compose.yml -f ../../ElasticSpark/ELK/docker-compose.logstash.yml up -d
+services:
+  logstash:
+    volumes:
+      - ../../ElasticSpark/ELK/logstash/pipeline:/usr/share/logstash/pipeline:ro,Z
