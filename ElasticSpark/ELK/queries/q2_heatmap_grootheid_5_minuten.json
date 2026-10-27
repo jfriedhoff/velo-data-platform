@@ -1,0 +1,23 @@
+{
+  "size": 0,
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "grootheid": "FIJNSTOF" } },
+        { "range": { "@timestamp": { "gte": "now-12m", "lt": "now-7m" } } }
+      ]
+    }
+  },
+  "aggs": {
+    "zones": {
+      "geotile_grid": {
+        "field": "locatie",
+        "precision": 22,
+        "size": 10000
+      },
+      "aggs": {
+        "gemiddelde": { "avg": { "field": "meetwaarde" } }
+      }
+    }
+  }
+}
