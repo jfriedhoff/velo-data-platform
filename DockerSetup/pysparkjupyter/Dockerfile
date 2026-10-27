@@ -10,6 +10,7 @@ ARG postgres_version=42.7.13
 # Install delta-spark Python package
 RUN pip install delta-spark==${delta_version}
 RUN pip install findspark
+RUN pip install folium==0.20.0
 
 USER root
 RUN apt-get update && apt-get install -y maven
