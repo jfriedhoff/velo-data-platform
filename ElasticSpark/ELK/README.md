@@ -181,6 +181,7 @@ Importeren (Kibana op http://localhost:5601): `ElasticSpark/ELK/kibana/import_sa
   | 15 | 23 | ≈ 9 m² | te klein |
 
 - Daarom staat de kaart **vast op zoom 14** (min- en max-zoom 14 in de kaartinstellingen): zoomen zou de resolutie stilletjes veranderen.
+  Gevolg: een paneel van ~1400 px breed toont ongeveer 4 km rond Groenplaats, niet de hele stad. De data dekt wel heel Antwerpen: **verschuif de kaart** om andere wijken te zien. Uitzoomen zou de cellen groter maken dan 100 m².
 - Een cel van 6 m is op zoom 14 maar ~1 pixel. Elke cel wordt daarom getekend als **punt op het celmidden** (weergave "points" i.p.v. "grid"); de aggregatie blijft per cel van 36 m².
 - Het laagtype *Heat map* van Kibana is niet gebruikt: dat toont de dichtheid (aantal of som), niet het gemiddelde per zone.
 - De achtergrondkaart komt van de Elastic Maps Service (internet nodig). Zonder internet blijven de punten zichtbaar, enkel zonder straten.
