@@ -23,6 +23,7 @@ Run precompute.py first if antwerp_cells.npz doesn't exist
 Usage:
   python generator.py                      backfill BACKFILL_DAYS (7) days, then live
   python generator.py --backfill-days 0    live only, no history
+  python generator.py --fast-backfill      backfill in parallel with backfill.py, then live
 """
 import argparse
 import heapq
@@ -48,7 +49,7 @@ KAFKA_SERVERS = "127.0.0.1:9092"
 TOPIC = "movingsense"
 
 # --- Fleet ---------------------------------------------------------------------
-N_VEHICLES = 500  # number of bikes with a sensor module
+N_VEHICLES = 20000  # number of bikes with a sensor module
 MEASUREMENTS_PER_MINUTE = 1  # per bike in use; the assignment says 1
 # (2 = two per minute, 0.5 = one every two minutes)
 
@@ -522,7 +523,12 @@ def main():
     parser.add_argument("--backfill-days", type=float, default=BACKFILL_DAYS,
                         help=f"days of history to send at startup before going live "
                              f"(default {BACKFILL_DAYS}, 0 = live only)")
-    backfill_days = parser.parse_args().backfill_days
+    parser.add_argument("--fast-backfill", action="store_true",
+                        help="do the backfill with backfill.py (parallel, needs confluent-kafka)")
+    parser.add_argument("--workers", type=int, default=None,
+                        help="processes for --fast-backfill (default: number of cores - 1)")
+    args = parser.parse_args()
+    backfill_days = args.backfill_days
     if backfill_days < 0:
         parser.error("--backfill-days cannot be negative")
 
@@ -551,6 +557,27 @@ def main():
     seq = itertools.count()
     sent = late = dropped = ticks = 0
     print(f"Starting at {t.astimezone(TZ)}, backfilling {backfill_days:g} days...")
+
+    if args.fast_backfill and backfill_days > 0:
+        import backfill  # only needed (with confluent-kafka) for this option
+        state = None
+        while True:  # the backfill itself takes time: repeat until (almost) caught up
+            now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+            if now - t < timedelta(minutes=2):
+                break
+            try:
+                state = backfill.run(t, now, N_VEHICLES,
+                                     args.workers or backfill.DEFAULT_WORKERS, state)
+            except ConnectionError as exc:
+                print(exc)
+                sys.exit(1)
+            t = now
+            sent, late, dropped = (a + b for a, b in zip((sent, late, dropped), state["counts"]))
+        if state:  # go live with the bikes, weather and events where the backfill left them
+            for f in backfill.FLEET_FIELDS:
+                setattr(fleet, f, state["fleet"][f])
+            weather_T.v, weather_pm.v = state["weather"]
+            events = state["events"]
 
     while True:
         t_end = t + timedelta(minutes=1)

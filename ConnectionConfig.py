@@ -52,9 +52,13 @@ def listEnvironment():
         print(f'{key}: {value}')
 
 #This function can be used to start the sparkcluster on the local machine and return the sparksession.
-def startLocalCluster(appName, partitions=4):
+def startLocalCluster(appName, partitions=4, driver_memory=None):
         os.chdir(PROJECT_ROOT)
-        builder = (SparkSession.builder \
+        builder = SparkSession.builder
+        if driver_memory:
+            # only works when the JVM is not running yet, so restart the kernel after changing it
+            builder = builder.config("spark.driver.memory", driver_memory)
+        builder = (builder \
         .appName(appName)
         .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension") \
         .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog") \
