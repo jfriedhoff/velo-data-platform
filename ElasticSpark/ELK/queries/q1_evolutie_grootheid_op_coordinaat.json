@@ -1,0 +1,24 @@
+{
+  "size": 0,
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "grootheid": "GELUID" } },
+        { "geo_distance": { "distance": "100m", "locatie": { "lat": 51.2189, "lon": 4.4011 } } },
+        { "range": { "@timestamp": { "gte": "now-7d" } } }
+      ]
+    }
+  },
+  "aggs": {
+    "per_uur": {
+      "date_histogram": {
+        "field": "@timestamp",
+        "fixed_interval": "1h",
+        "time_zone": "Europe/Brussels"
+      },
+      "aggs": {
+        "gemiddelde": { "avg": { "field": "meetwaarde" } }
+      }
+    }
+  }
+}

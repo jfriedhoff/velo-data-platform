@@ -92,3 +92,40 @@ De template wordt geïnstalleerd **vóór** Logstash het eerste bericht schrijft
 - **Filter**: alleen `date` (`tijdstip` → `@timestamp`) en het verwijderen van Logstash' eigen velden (`@version`, `event.original`). De meting zelf blijft ongewijzigd.
 - **Output**: `elasticsearch` met `data_stream => true`.
 - De pipeline-map van de course-setup bevat een voorbeeld (`logstash.conf`, topic `Test`). Logstash voegt **alle** `.conf`-bestanden in de pipeline-map samen tot één pipeline; daarom mount de override enkel deze map en blijft `DockerSetup/` ongewijzigd.
+
+## Analysevragen: Elasticsearch-queries (`queries/`)
+
+Beide queries filteren eerst (in `bool.filter`: geen relevantiescore, resultaat wordt gecachet) en berekenen dan het gemiddelde met een aggregation. `"size": 0`: we hebben enkel de aggregations nodig, geen individuele documenten.
+
+Uitvoeren met curl (vanuit `ElasticSpark/ELK`):
+
+```bash
+curl -s -H 'Content-Type: application/json' 'localhost:9200/metrics-movingsense-default/_search?pretty' \
+  -d @queries/q1_evolutie_grootheid_op_coordinaat.json
+```
+
+of in Kibana → Dev Tools: `GET metrics-movingsense-default/_search` met de inhoud van het bestand als body.
+
+### Vraag 1: evolutie van één grootheid op één coördinaat (`q1_evolutie_grootheid_op_coordinaat.json`)
+
+Op exact één coördinaat valt (bijna) nooit een meting, dus nemen we een perimeter.
+
+- **Filter:** `term` op de grootheid (`GELUID`), `geo_distance` van 100 m rond het coördinaat (Groenplaats, 51.2189 / 4.4011), `range` op de laatste 7 dagen.
+- **Aggregation:** `date_histogram` met een bucket per uur (in Belgische tijd) = één tijdstip; daarin `avg` van `meetwaarde`.
+- Aanpassen: `grootheid`, `lat`/`lon`, `distance` en `fixed_interval`.
+
+### Vraag 2: heatmap van één grootheid voor één tijdstip van 5 minuten (`q2_heatmap_grootheid_5_minuten.json`)
+
+- **Filter:** `term` op de grootheid (`FIJNSTOF`) en een `range` van 5 minuten: `now-10m` tot `now-5m`, het laatste venster dat (bijna) volledig binnen is. De generator stuurt elke minuut pas na afloop en LoRa-berichten komen tot 6 minuten te laat.
+- **Aggregation:** `geotile_grid` met precisie 22 en daarin `avg` van `meetwaarde`: één bucket per zone met de gemiddelde waarde. De bucket-key `22/x/y` is de kaarttegel (zoomniveau/kolom/rij).
+- **Resolutie:** een tegel op zoomniveau z is 40 075 km / 2^z breed aan de evenaar, maal cos(breedtegraad). Op 51,2° is dat bij z = 22 ongeveer 6,0 m × 6,0 m ≈ 36 m², binnen de gevraagde 10–100 m². Bij z = 21 zou het ≈ 143 m² zijn, te grof.
+- Spark (S2) rondt af op 4 decimalen (≈ 11 m × 7 m ≈ 78 m², bevestigd door de docent, zie `questions.md`). Elasticsearch heeft geen raster dat exact daarmee overeenkomt; `geotile_grid` 22 is het dichtstbijzijnde ingebouwde raster binnen 10–100 m². Dat is een verschilpunt voor de vergelijking S1/S2.
+
+### Testresultaat (27/10, generator met 1 dag historiek, 500 fietsen)
+
+| Query | Duur | Metingen | Buckets |
+|---|---|---|---|
+| Vraag 1 | 228 ms | 29 (GELUID, 100 m rond Groenplaats, 24 u) | 24 uren, meestal 1 meting per uur |
+| Vraag 2 | 162 ms | 375 (FIJNSTOF, 5 min) | 373 zones |
+
+Met 500 fietsen is de data dun: in de heatmap valt per zone bijna altijd maar één meting, zodat het "gemiddelde" meestal één waarde is. Meer fietsen in de generator (`N_VEHICLES`) maakt beide analyses zinvoller.
