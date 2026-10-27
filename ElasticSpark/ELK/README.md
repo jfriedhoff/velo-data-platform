@@ -75,12 +75,15 @@ De template wordt geïnstalleerd **vóór** Logstash het eerste bericht schrijft
 | `tijdstip` | `date` | Het meettijdstip zoals het binnenkomt (ISO 8601 met tijdzone) |
 | `locatie` | `geo_point` | `{lat, lon}` uit het bericht; nodig voor `geo_distance` (perimeter) en `geotile_grid` (heatmap) en voor Kibana Maps |
 | `grootheid` | `keyword` | Vaste waarden `GELUID` / `FIJNSTOF` / `TEMPERATUUR`: exact filteren en groeperen, geen full-text |
-| `meetwaarde` | `float` | Numerieke meting voor `avg`; 2 decimalen, dus `float` volstaat |
+| `meetwaarde` | `scaled_float` (factor 100) | Numerieke meting voor `avg`, altijd 2 decimalen. Wordt opgeslagen als geheel getal × 100, dus 10.11 blijft exact 10.11. Met `float` gaf `avg` over metingen van exact 10.11 als resultaat `10.109999656677246` |
+| `tags` | `keyword` | Door Logstash gezet bij een fout, bv. `_dateparsefailure` |
 | `data_stream.*` | `constant_keyword` | Door Logstash toegevoegd; overal dezelfde waarde, kost geen opslag |
 
 - `"dynamic": false`: onverwachte velden worden niet geïndexeerd (wel bewaard in `_source`), zodat de mapping niet ongemerkt groeit. `strict` zou zulke berichten weigeren en dus metingen verliezen.
+- `tags` is wél gemapt: als `tijdstip` niet te parsen is, krijgt het document de verwerkingstijd als `@timestamp` en de tag `_dateparsefailure`. Zo zijn zulke documenten terug te vinden (`tags: _dateparsefailure`) in plaats van ongemerkt op het verkeerde tijdstip te staan.
 - `"priority": 500`: Elasticsearch heeft ingebouwde templates voor `metrics-*-*` (prioriteit 100). Er geldt maar één template per index, dus de onze moet een hogere prioriteit hebben.
 - 1 primary shard, 0 replica's: één Elasticsearch-node, een replica zou nooit toegewezen kunnen worden (cluster blijft `yellow`).
+- Mapping aanpassen: een bestaande backing index verandert niet mee. Na het herinstalleren van de template geeft `POST metrics-movingsense-default/_rollover` de data stream een nieuwe backing index met de nieuwe mapping; de oude data blijft staan. Zo zijn `meetwaarde` (`float` → `scaled_float`) en `tags` op 27/10 ingevoerd.
 - De template wordt met een script geïnstalleerd en niet door Logstash: met `data_stream => true` laat de Logstash-output geen eigen template-opties toe.
 
 ### Logstash-pipeline (`logstash/pipeline/movingsense.conf`)
@@ -89,7 +92,7 @@ De template wordt geïnstalleerd **vóór** Logstash het eerste bericht schrijft
   - Eigen `group_id`: Logstash en Spark (S2) zijn aparte consumer groups en krijgen dus elk alle berichten.
   - `consumer_threads => 3`: één thread per partitie van het topic.
   - `auto_offset_reset => earliest`: bij de eerste start wordt ook gelezen wat al op het topic staat; daarna gaat Logstash verder vanaf de opgeslagen offset.
-- **Filter**: alleen `date` (`tijdstip` → `@timestamp`) en het verwijderen van Logstash' eigen velden (`@version`, `event.original`). De meting zelf blijft ongewijzigd.
+- **Filter**: alleen `date` (`tijdstip` → `@timestamp`) en het verwijderen van Logstash' eigen velden (`@version` en het hele `event`-object, waarin Logstash o.a. `event.original` zet). De meting zelf blijft ongewijzigd.
 - **Output**: `elasticsearch` met `data_stream => true`.
 - De pipeline-map van de course-setup bevat een voorbeeld (`logstash.conf`, topic `Test`). Logstash voegt **alle** `.conf`-bestanden in de pipeline-map samen tot één pipeline; daarom mount de override enkel deze map en blijft `DockerSetup/` ongewijzigd.
 
@@ -118,7 +121,17 @@ Op exact één coördinaat valt (bijna) nooit een meting, dus nemen we een perim
 
 - **Filter:** `term` op de grootheid (`FIJNSTOF`) en een `range` van 5 minuten: `now-10m` tot `now-5m`, het laatste venster dat (bijna) volledig binnen is. De generator stuurt elke minuut pas na afloop en LoRa-berichten komen tot 6 minuten te laat.
 - **Aggregation:** `geotile_grid` met precisie 22 en daarin `avg` van `meetwaarde`: één bucket per zone met de gemiddelde waarde. De bucket-key `22/x/y` is de kaarttegel (zoomniveau/kolom/rij).
-- **Resolutie:** een tegel op zoomniveau z is 40 075 km / 2^z breed aan de evenaar, maal cos(breedtegraad). Op 51,2° is dat bij z = 22 ongeveer 6,0 m × 6,0 m ≈ 36 m², binnen de gevraagde 10–100 m². Bij z = 21 zou het ≈ 143 m² zijn, te grof.
+- **Resolutie:** een tegel op zoomniveau z is 40 075 km / 2^z breed aan de evenaar, maal cos(breedtegraad). Op 51,2° (cos = 0,626):
+
+  | Raster | Cel in Antwerpen | Oppervlakte | 10–100 m²? |
+  |---|---|---|---|
+  | `geotile_grid` 21 | 12,0 m × 12,0 m | ≈ 143 m² | te groot |
+  | **`geotile_grid` 22** | **6,0 m × 6,0 m** | **≈ 36 m²** | **ja (gekozen)** |
+  | `geotile_grid` 23 | 3,0 m × 3,0 m | ≈ 9 m² | te klein |
+  | `geohash_grid` 8 | 19,1 m × 23,9 m | ≈ 457 m² | te groot |
+  | `geohash_grid` 9 | 4,8 m × 3,0 m | ≈ 14 m² | ja |
+
+  `geotile_grid` 22 zit het dichtst bij de Spark-zone en heeft vierkante cellen, die ook overeenkomen met de kaarttegels van Kibana Maps.
 - Spark (S2) rondt af op 4 decimalen (≈ 11 m × 7 m ≈ 78 m², bevestigd door de docent, zie `questions.md`). Elasticsearch heeft geen raster dat exact daarmee overeenkomt; `geotile_grid` 22 is het dichtstbijzijnde ingebouwde raster binnen 10–100 m². Dat is een verschilpunt voor de vergelijking S1/S2.
 
 ### Testresultaat (27/10, generator met 1 dag historiek, 500 fietsen)
