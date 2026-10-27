@@ -11,8 +11,9 @@ Message (value, JSON), stored as-is in Elasticsearch:
    "locatie": {"lat": 51.219756, "lon": 4.384212},   -> geo_point
    "grootheid": "GELUID" | "FIJNSTOF" | "TEMPERATUUR",
    "meetwaarde": 63.2}
-Key: the ~6 x 6 m zone (~36 m²) as "floor(lat/ZONE_LAT_STEP)_floor(lon/ZONE_LON_STEP)",
-the same zone Spark groups on.
+Key: the zone, lat and lon rounded to ZONE_DECIMALS decimals, e.g. "51.2198_4.3842"
+(4 decimals: ~11 x 7 m, ~78 m²). This is the same zone Spark groups on, so all
+measurements of one zone end up in the same Kafka partition.
 
 LoRa behaviour is simulated: a small share of messages arrives late, some are lost.
 
@@ -149,8 +150,8 @@ BACKFILL_DAYS = 7  # history generated at startup, then live
 SEED = None  # set a number for reproducible runs
 
 # --- Zones (must match the Spark job) ------------------------------------------
-ZONE_LAT_STEP = 0.000054  # ~6.0 m north-south
-ZONE_LON_STEP = 0.000086  # ~6.0 m east-west at 51.2 degrees -> zones of ~36 m²
+ZONE_DECIMALS = 4  # lat/lon rounded to 4 decimals: ~11.1 m north-south x ~7.0 m
+# east-west at 51.2 degrees -> zones of ~78 m² (within 10-100 m²)
 # =============================================================================
 
 TZ = ZoneInfo("Europe/Brussels")
@@ -481,12 +482,16 @@ def tick(t, events, fleet):
 
     # round first: the key must be computed from exactly the values Spark will see
     lat, lon = np.round(lat, 6), np.round(lon, 6)
-    zone_lat = np.floor(lat / ZONE_LAT_STEP).astype(np.int64)
-    zone_lon = np.floor(lon / ZONE_LON_STEP).astype(np.int64)
+    # zone = round(lat/lon, ZONE_DECIMALS) with half-up rounding, like Spark's round().
+    # Done on whole micro-degrees, so a value like 51.21975 always rounds up
+    # (np.round would round floats half-to-even and could disagree with Spark).
+    step = 10 ** (6 - ZONE_DECIMALS)
+    zone_lat = (np.rint(lat * 1e6).astype(np.int64) + step // 2) // step
+    zone_lon = (np.rint(lon * 1e6).astype(np.int64) + step // 2) // step
 
     return [
         (
-            f"{zi}_{zj}",  # key: ~36 m² zone
+            f"{zi / 10 ** ZONE_DECIMALS:.{ZONE_DECIMALS}f}_{zj / 10 ** ZONE_DECIMALS:.{ZONE_DECIMALS}f}",  # key: zone
             {
                 "tijdstip": (t + timedelta(seconds=s)).isoformat(timespec="seconds"),
                 "locatie": {"lat": la, "lon": lo},
