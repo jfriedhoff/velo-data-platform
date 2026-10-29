@@ -51,8 +51,8 @@ KAFKA_SERVERS = "127.0.0.1:9092"
 TOPIC = "movingsense"
 
 # --- Fleet ---------------------------------------------------------------------
-N_VEHICLES = 10000  # number of bikes with a sensor module
-MEASUREMENTS_PER_MINUTE = 3  # per bike in use; the assignment says 1
+N_VEHICLES = 500  # number of bikes with a sensor module (coach: 500, see questions.md Ronde 6)
+MEASUREMENTS_PER_MINUTE = 1  # per bike in use, as in the assignment
 # (2 = two per minute, 0.5 = one every two minutes)
 
 # Chance that a bike carries a sensor (independent per sensor). A bike that ends

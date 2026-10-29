@@ -85,7 +85,8 @@ Generator ─> Kafka (movingsense) ─┤
 
 | Waarneming | S1 | S2 |
 |---|---|---|
-| Dichtheid van de data | Met 500 fietsen ≈ 300 metingen per minuut | In 5 minuten krijgen ≈ 1 500 zones een meting, `n_readings` is bijna altijd 1. Een langere periode of meer fietsen geeft een vollere kaart |
+| Zelfde data | Voor GELUID tussen 29/10 16:00 en 16:05 UTC: 668 metingen (demorun 28/10 16:00–16:05: 42 599) | Exact dezelfde aantallen in Delta: beide verwerken dezelfde berichten |
+| Dichtheid van de data | Met 500 fietsen ≈ 300 metingen per minuut | In 5 minuten krijgen ≈ 1 500 à 2 000 zones een meting, `n_readings` is bijna altijd 1. Een langere periode of meer fietsen geeft een vollere kaart |
 | Resolutie in de praktijk | Vanaf precisie 23 (≈ 9 m²) bevat bijna elke cel één meting: de kaart toont dan losse metingen in plaats van gemiddelden | Zelfde effect bij 78 m²: met 500 fietsen is het gemiddelde per zone meestal één meting |
 | Te late berichten | Allemaal opgeslagen | Watermarktest: een bericht van 1 minuut oud stond in Delta (window 11:35–11:40, 99.9), een bericht van 15 minuten oud niet |
 | Groot volume (≈ 310 000 berichten/min, ≈ 500 000 fietsen) | Niet getest | `OutOfMemoryError` in de Spark-driver (1 GB) met de standaard state store, die de state van ≈ 1 miljoen zonegroepen per window op de heap hield. Ook een batch van 2 000 000 berichten gaf zo een `OutOfMemoryError`. Daarom staat de state nu in RocksDB (op schijf) |
