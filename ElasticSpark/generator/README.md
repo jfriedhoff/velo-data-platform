@@ -87,7 +87,7 @@ Het voertuig staat niet in het bericht: volgens de opdracht is het niet van bela
   - **Geen sleutel**: verdeling zonder enig verband tussen berichten in een partitie.
 - De generator rondt de zone half-up af, zoals Spark's `round()`, en rekent daarvoor op hele micrograden. `np.round` rondt half-to-even af en zou bij een waarde als 51.21975 een andere zone geven dan Spark.
 - `backfill.py` gebruikt `confluent-kafka` met `partitioner = murmur2_random`. Zo krijgt dezelfde sleutel dezelfde partitie als bij `kafka-python` in `generator.py` (beide murmur2 zoals Java). De standaardpartitioner van `confluent-kafka` zou andere partities kiezen.
-- **3 partities** (`KAFKA_NUM_PARTITIONS` in `DockerSetup/elk_kafka/docker-compose.yml`, en `PARTITIONS` in `reset.sh`). Logstash leest met 3 consumer threads, één per partitie. Spark verdeelt de partities over minstens 4 taken (`minPartitions`).
+- **3 partities** (`KAFKA_NUM_PARTITIONS` in `DockerSetup/elk_kafka/docker-compose.yml`, en `PARTITIONS` in `reset.sh`). Logstash leest met 3 consumer threads, één per partitie. Spark leest elke batch met één taak per Kafka-partitie, dus 3 leestaken (`minPartitions` = 3 verandert daar niets aan, zie `SparkStreaming/README.md`).
 - Kanttekening: Spark weet niet hoe Kafka gepartitioneerd is. De `groupBy` op zone in S2 doet dus toch nog een shuffle. De sleutel garandeert vooral de volgorde per zone en een gelijkmatige verdeling.
 
 ## Ruimtelijk en temporeel patroon

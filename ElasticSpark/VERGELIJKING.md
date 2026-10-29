@@ -50,9 +50,9 @@ Generator ─> Kafka (movingsense) ─┤
 | **Te late berichten** | Altijd opgeslagen, ook 6 minuten te laat | Genegeerd zodra hun window gesloten is door de watermark (3 minuten na het einde van het window) |
 | **Definitief of niet** | Een resultaat over een recente periode kan nog veranderen als er late berichten binnenkomen | Alles in Delta is definitief (append mode met watermark) en verandert nooit meer |
 | **Vertraging tot zichtbaar** | Enkele seconden na het binnenkomen | 4 à 5 minuten na het einde van een window (watermark + generator die per minuut stuurt + trigger van 30 s) |
-| **Historiek (backfill)** | Data stream aanvaardt oude tijdstippen (daarom geen time series data stream) | Wordt verwerkt in batches van maximaal 500 000 berichten. In grote batches telt Spark late berichten nog mee, want de watermark schuift alleen tussen batches op |
+| **Historiek (backfill)** | Data stream aanvaardt oude tijdstippen (daarom geen time series data stream) | Wordt verwerkt in batches van maximaal 3 000 000 berichten, zodat een normale backfill (7 dagen met 500 fietsen ≈ 1,9 miljoen berichten) in één batch past. Kleinere batches zouden rijen doen wegvallen: Spark verdeelt een batch op offsets, de partities lopen dan minuten uit elkaar in `tijdstip`, en de watermark volgt de verste partitie. Binnen één grote batch telt Spark late berichten nog mee, want de watermark schuift alleen tussen batches op |
 | **Fouttolerantie** | Logstash bewaart zijn offsets in Kafka (consumer group). Na een crash kunnen berichten opnieuw gelezen en dubbel opgeslagen worden (at-least-once) | Checkpoint met offsets en state, Delta schrijft elke batch exact één keer (exactly-once) |
-| **Geheugen en schaal** | Elasticsearch op één node met 512 MB heap, Logstash 256 MB. Opschalen: meer nodes en shards | State van de open windows in het geheugen van één Spark-driver (1 GB). Opschalen: meer executors, RocksDB state store |
+| **Geheugen en schaal** | Elasticsearch op één node met 512 MB heap, Logstash 256 MB. Opschalen: meer nodes en shards | Eén lokale Spark-driver met 1 GB heap. De state van de open windows staat in RocksDB (op schijf), niet op de heap. Opschalen: meer executors |
 | **Visualisatie** | Kibana: zonder code, interactief, filters en tijdkiezer ingebouwd | Zelf te bouwen (folium). Meer werk, maar volledige controle (bv. echte zonegrootte, gewogen gemiddelde over een periode) |
 | **Beantwoorde vragen** | Vraag 1 (evolutie rond een coördinaat, perimeter 100 m) en vraag 2 (heatmap 5 minuten) | Heatmap 5 minuten. Vraag 1 kan enkel benaderend: de perimeter wordt een verzameling zones van 78 m² en de tijd stappen van 5 minuten |
 | **Configuratie vs code** | Vooral configuratie: pipeline, index template, Kibana-objecten (`.ndjson`), queries als JSON | Python-code in notebooks: schema, zones, watermark, output mode, checkpoint, trigger |
@@ -77,7 +77,7 @@ Generator ─> Kafka (movingsense) ─┤
 | Resultaten worden één keer berekend en staan klaar in Delta | Zone en window liggen vooraf vast: een andere resolutie of periode vraagt herverwerking |
 | Append mode met watermark: alles in Delta is definitief | Te late berichten worden genegeerd: definitief, maar niet volledig |
 | Exactly-once naar Delta via checkpoint en transactielog | Vertraging van 4 à 5 minuten na het einde van een window |
-| Delta-tabel is gewone data voor verdere verwerking (bv. een datawarehouse) | De state van de open windows zit in het geheugen: met veel fietsen liep de job vast (zie [5](#5-wat-we-zelf-zagen)) |
+| Delta-tabel is gewone data voor verdere verwerking (bv. een datawarehouse) | De state van de open windows moet bijgehouden worden: met de standaard state store (op de heap) liep de job vast bij veel data, daarom staat ze in RocksDB op schijf (zie [5](#5-wat-we-zelf-zagen)) |
 | Volledige controle in code: watermark, gewogen gemiddelden, eigen visualisatie | Meer concepten om te beheersen (watermark, output modes, checkpoint, trigger) en meer code |
 | Watermarking is ingebouwd en werkt op event time | De visualisatie moet zelf gebouwd worden en wordt traag met veel punten |
 
@@ -88,7 +88,7 @@ Generator ─> Kafka (movingsense) ─┤
 | Dichtheid van de data | Met 500 fietsen ≈ 300 metingen per minuut | In 5 minuten krijgen ≈ 1 500 zones een meting, `n_readings` is bijna altijd 1. Een langere periode of meer fietsen geeft een vollere kaart |
 | Resolutie in de praktijk | Vanaf precisie 23 (≈ 9 m²) bevat bijna elke cel één meting: de kaart toont dan losse metingen in plaats van gemiddelden | Zelfde effect bij 78 m²: met 500 fietsen is het gemiddelde per zone meestal één meting |
 | Te late berichten | Allemaal opgeslagen | Watermarktest: een bericht van 1 minuut oud stond in Delta (window 11:35–11:40, 99.9), een bericht van 15 minuten oud niet |
-| Groot volume (≈ 310 000 berichten/min, ≈ 500 000 fietsen) | Niet getest | `OutOfMemoryError` in de Spark-driver (1 GB) door de state van ≈ 1 miljoen zonegroepen per window. Opgelost met minder fietsen en `max_offsets_per_trigger` = 500 000 |
+| Groot volume (≈ 310 000 berichten/min, ≈ 500 000 fietsen) | Niet getest | `OutOfMemoryError` in de Spark-driver (1 GB) met de standaard state store, die de state van ≈ 1 miljoen zonegroepen per window op de heap hield. Ook een batch van 2 000 000 berichten gaf zo een `OutOfMemoryError`. Daarom staat de state nu in RocksDB (op schijf) |
 | Opnieuw beginnen | Data stream verwijderen en de index template opnieuw installeren | `reset.sh`: topic, Delta-tabel en checkpoint. Een gewijzigd aantal shuffle-partities werkt pas na een reset, het ligt vast in de checkpoint |
 
 ## 6. Wanneer welke aanpak
