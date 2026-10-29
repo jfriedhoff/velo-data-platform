@@ -21,9 +21,11 @@ You may need to pip install tzdata
 Run precompute.py first if antwerp_cells.npz doesn't exist
 
 Usage:
-  python generator.py                      backfill BACKFILL_DAYS (7) days, then live
-  python generator.py --backfill-days 0    live only, no history
-  python generator.py --fast-backfill      backfill in parallel with backfill.py, then live
+  python generator.py                      live only, no history (BACKFILL_DAYS = 0)
+  python generator.py --backfill-days 1    backfill 1 day in this process, then live
+  python generator.py --fast-backfill      backfill FAST_BACKFILL_DAYS (7) days in parallel
+                                           with backfill.py, then live
+  python generator.py --fast-backfill --backfill-days 20   same, but 20 days
 """
 import argparse
 import heapq
@@ -49,8 +51,8 @@ KAFKA_SERVERS = "127.0.0.1:9092"
 TOPIC = "movingsense"
 
 # --- Fleet ---------------------------------------------------------------------
-N_VEHICLES = 500  # number of bikes with a sensor module
-MEASUREMENTS_PER_MINUTE = 1  # per bike in use; the assignment says 1
+N_VEHICLES = 10000  # number of bikes with a sensor module
+MEASUREMENTS_PER_MINUTE = 3  # per bike in use; the assignment says 1
 # (2 = two per minute, 0.5 = one every two minutes)
 
 # Chance that a bike carries a sensor (independent per sensor). A bike that ends
@@ -155,6 +157,7 @@ DROP_FRACTION = 0.01  # share of messages that never arrive
 
 # --- Run -----------------------------------------------------------------------
 BACKFILL_DAYS = 0  # history generated at startup, then live (default of --backfill-days)
+FAST_BACKFILL_DAYS = 7  # default of --backfill-days with --fast-backfill, and of backfill.py
 SEED = None  # set a number for reproducible runs
 
 # --- Zones (must match the Spark job) ------------------------------------------
@@ -524,11 +527,16 @@ def main():
                         help=f"days of history to send at startup before going live "
                              f"(default {BACKFILL_DAYS}, 0 = live only)")
     parser.add_argument("--fast-backfill", action="store_true",
-                        help="do the backfill with backfill.py (parallel, needs confluent-kafka)")
+                        help=f"do the backfill with backfill.py (parallel, needs confluent-kafka); "
+                             f"without --backfill-days it backfills {FAST_BACKFILL_DAYS} days")
     parser.add_argument("--workers", type=int, default=None,
                         help="processes for --fast-backfill (default: number of cores - 1)")
     args = parser.parse_args()
     backfill_days = args.backfill_days
+    # --fast-backfill has its own default, unless --backfill-days was given explicitly
+    days_given = any(a.startswith("--backfill-days") for a in sys.argv[1:])
+    if args.fast_backfill and not days_given:
+        backfill_days = FAST_BACKFILL_DAYS
     if backfill_days < 0:
         parser.error("--backfill-days cannot be negative")
 

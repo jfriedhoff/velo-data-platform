@@ -20,9 +20,9 @@ from generator.py, so backfill and live data look the same.
 You may need to pip install confluent-kafka
 
 Usage:
-  python backfill.py                       backfill BACKFILL_DAYS (7) days up to now, then stop
+  python backfill.py                       backfill FAST_BACKFILL_DAYS (7) days up to now, then stop
   python backfill.py --days 1 --workers 4
-  python generator.py --fast-backfill      backfill with this script, then live in generator.py
+  python generator.py --fast-backfill      backfill 7 days with this script, then live in generator.py
 """
 import argparse
 import contextlib
@@ -263,8 +263,8 @@ def run(t_start, t_end, n_vehicles=g.N_VEHICLES, workers=DEFAULT_WORKERS, state=
 
 def main():
     parser = argparse.ArgumentParser(description="MovingSense fast backfill")
-    parser.add_argument("--days", type=float, default=g.BACKFILL_DAYS,
-                        help=f"days of history up to now (default {g.BACKFILL_DAYS})")
+    parser.add_argument("--days", type=float, default=g.FAST_BACKFILL_DAYS,
+                        help=f"days of history up to now (default {g.FAST_BACKFILL_DAYS})")
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS,
                         help=f"number of processes (default {DEFAULT_WORKERS})")
     args = parser.parse_args()
