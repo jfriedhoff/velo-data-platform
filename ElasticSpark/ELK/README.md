@@ -103,11 +103,11 @@ De template wordt geïnstalleerd **vóór** Logstash het eerste bericht schrijft
 
 Beide queries filteren eerst (in `bool.filter`: geen relevantiescore, resultaat wordt gecachet) en berekenen dan het gemiddelde met een aggregation. `"size": 0`: we hebben enkel de aggregations nodig, geen individuele documenten.
 
-Uitvoeren met curl (vanuit `ElasticSpark/ELK`):
+Uitvoeren met curl (vanuit de repo-root):
 
 ```bash
 curl -s -H 'Content-Type: application/json' 'localhost:9200/metrics-movingsense-default/_search?pretty' \
-  -d @queries/q1_evolutie_grootheid_op_coordinaat.json
+-d @ElasticSpark/ELK/queries/q1_evolutie_grootheid_op_coordinaat.json
 ```
 
 of in Kibana → Dev Tools: `GET metrics-movingsense-default/_search` met de inhoud van het bestand als body.
@@ -185,6 +185,14 @@ Importeren (Kibana op http://localhost:5601): `ElasticSpark/ELK/kibana/import_sa
 - Een cel van 6 m is op zoom 14 maar ~1 pixel. Elke cel wordt daarom getekend als **punt op het celmidden** (weergave "points" i.p.v. "grid"); de aggregatie blijft per cel van 36 m².
 - Het laagtype *Heat map* van Kibana is niet gebruikt: dat toont de dichtheid (aantal of som), niet het gemiddelde per zone.
 - De achtergrondkaart komt van de Elastic Maps Service (internet nodig). Zonder internet blijven de punten zichtbaar, enkel zonder straten.
+
+### Screenshots
+
+Alle screenshots met uitleg staan in [`img/README.md`](img/README.md). Dezelfde data als de S2-afbeeldingen, zodat een echte vergelijking mogelijk is (zie [`../VERGELIJKING.md`](../VERGELIJKING.md)).
+
+| Vraag 1: evolutie GELUID rond Groenplaats | Vraag 2: heatmap FIJNSTOF, 5 minuten |
+|---|---|
+| ![Vraag 1](img/q1_evolutie_geluid_groenplaats.png) | ![Vraag 2](img/q2_heatmap_fijnstof_5min.png) |
 
 ### Dashboard
 
