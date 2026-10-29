@@ -30,7 +30,7 @@ $COMPOSE up -d --build elasticsearch kibana kafka
 $COMPOSE up -d --build logstash
 
 # 4. Generator (S1 en S2, zie ElasticSpark/generator): eerst 7 dagen historiek, dan live
-python ../../ElasticSpark/generator/generator.py            # --backfill-days 0 = enkel live
+python ../../ElasticSpark/generator/generator.py --fast-backfill   # zonder --fast-backfill = enkel live
 ```
 
 De `setup`-service uit de course-README is niet nodig: in `elasticsearch.yml` staat `xpack.security.enabled: false`, er zijn dus geen gebruikers of wachtwoorden.

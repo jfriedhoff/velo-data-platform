@@ -1,0 +1,141 @@
+# S2 – MovingSense met Spark Structured Streaming
+
+Generator → Kafka (topic `movingsense`) → **Spark Structured Streaming** (`S2_01`) → **Delta-tabel** `movingsense_zone_avg` → **heatmap** (`S2_02`, folium).
+
+## Inhoudstafel
+
+- [Opstarten](#opstarten)
+- [S2_01: windowed aggregation](#s2_01-windowed-aggregation)
+  - [Config](#config)
+  - [EXTRACT: Kafka lezen](#extract-kafka-lezen)
+  - [TRANSFORM: bericht, zone, window, watermark](#transform-bericht-zone-window-watermark)
+  - [LOAD: Delta](#load-delta)
+  - [Wanneer staat een window in Delta?](#wanneer-staat-een-window-in-delta)
+  - [Watermarktest (`watermark_test = True`)](#watermarktest-watermark_test-true)
+- [S2_02: heatmap](#s2_02-heatmap)
+  - [Periode](#periode)
+  - [Kaart](#kaart)
+
+| Bestand | Inhoud |
+|---|---|
+| `S2_01_WINDOWED_AGGREGATION.ipynb` | Streamingjob: gemiddelde per zone, grootheid en tumbling window van 5 minuten, watermark van 3 minuten, definitieve resultaten naar Delta |
+| `S2_02_HEATMAP.ipynb` | Leest de Delta-tabel en toont per grootheid een heatmap op een kaart |
+
+Opslag (relatief t.o.v. de repo-root):
+
+| Pad | Inhoud |
+|---|---|
+| `spark-warehouse/movingsense_zone_avg` | De Delta-tabel |
+| `spark-warehouse/_checkpoints/movingsense_zone_avg` | Checkpoint van de streamingjob: Kafka-offsets en de state van de open windows |
+
+## Opstarten
+
+1. Kafka draait (`ElasticSpark/ELK/README.md`, stap 1) en de `sparkjupyter`-container draait (`DockerSetup/deployDataArchitecture.sh`). Beide zitten in het Docker-netwerk `datacomponents`, dus Spark bereikt Kafka als `kafka:9092`.
+2. `folium` staat in `DockerSetup/pysparkjupyter/Dockerfile`. Bouw de container opnieuw, of eenmalig: `docker exec sparkjupyter pip install folium`.
+3. Optioneel opnieuw beginnen: `ElasticSpark/reset.sh` (generator en streamingquery eerst stoppen).
+4. Start de generator (`ElasticSpark/generator/README.md`).
+5. Voer `S2_01_WINDOWED_AGGREGATION` uit tot en met de cel `#LOAD`. De query blijft daarna op de achtergrond draaien. Status: de voorlaatste cel (`stream.isActive`, `stream.lastProgress`). Stoppen: `stream.stop()` in die cel.
+6. Na ten minste ≈ 10 minuten (zie [Wanneer staat een window in Delta?](#wanneer-staat-een-window-in-delta)): voer `S2_02_HEATMAP` uit in een tweede notebook.
+
+## S2_01: windowed aggregation
+
+### Config
+
+| Parameter | Waarde | Waarom |
+|---|---|---|
+| `zone_decimals` | 4 | Zone ≈ 11 m × 7 m ≈ 78 m², binnen 10–100 m² (docent, `questions.md` Ronde 6) |
+| `window_minutes` | 5 | Tumbling window van 5 minuten (opdracht) |
+| `watermark_minutes` | 3 | Toegelaten vertraging (opdracht). Korter maken om sneller te testen |
+| `trigger_seconds` | 30 | Elke 30 s een micro-batch. Duidelijk korter dan de watermark: de watermark schuift alleen tussen batches op, dus met korte batches blijft ze effectief 3 minuten. Een window is pas na ≈ 8 minuten (window + watermark) definitief, 30 s voegt daar weinig aan toe. Minder batches geeft minder kleine bestanden in Delta |
+| `max_offsets_per_trigger` | 3 000 000 | Vangnet tegen extreem grote batches. Spark verdeelt dit aantal over de Kafka-partities op basis van offsets, niet van tijd. Aan een batchgrens kunnen de partities dus minuten uit elkaar liggen in `tijdstip`. De watermark volgt de partitie die het verst staat, waardoor rijen van de tragere partities wegvallen en hun windows onvolledig in Delta komen. Daarom staat de grens zo hoog dat een normale backfill (7 dagen met 500 fietsen ≈ 1,9 miljoen berichten) in één batch past. Met de standaard state store en 1g gaf 2 000 000 een `OutOfMemoryError`, daarom staat de state in RocksDB (zie onder de tabel). Live komen er zelfs met 20 000 fietsen maar ≈ 9 000 berichten per 30 s binnen |
+| `kafka_min_partitions` | 4 | Spark splitst de 3 Kafka-partities in minstens 4 leestaken |
+| `shuffle_partitions` | 4 | Aantal partities na de `groupBy`. De standaard (200) is veel te veel voor één lokale machine. Ligt vast in de checkpoint: een nieuwe waarde werkt pas na `reset.sh` (of na het verwijderen van de checkpoint) |
+| `driver_memory` | `1g` | Werkt alleen als de JVM nog niet draait: na een wijziging de kernel herstarten |
+
+**State store: RocksDB** (`spark.sql.streaming.stateStore.providerClass`, ingesteld bij het starten van de cluster). De state van de open windows staat op schijf in plaats van op de JVM-heap, zodat ze niet meer binnen `driver_memory` hoeft te passen. Ligt vast in de checkpoint: een wijziging werkt pas na `reset.sh` (of na het verwijderen van de checkpoint).
+
+`debug_mode` en `watermark_test` staan op `False`. De `#DEBUG_CODE`-cellen schrijven naar een tijdelijke memory-sink en stoppen die weer, zodat ze de eigenlijke query niet beïnvloeden.
+
+### EXTRACT: Kafka lezen
+
+- `readStream.format("kafka")` op topic `movingsense`.
+- `startingOffsets = earliest`: bij de eerste start leest Spark ook de historiek die al op het topic staat. Daarna gaat hij verder vanaf de offsets in de checkpoint.
+- Spark bewaart zijn offsets zelf in de checkpoint, niet in een Kafka consumer group. Logstash (S1) heeft zijn eigen consumer group. Beide krijgen dus alle berichten.
+- `failOnDataLoss = false`: na `reset.sh` of door retention kunnen offsets verdwijnen. Spark gaat dan verder in plaats van te stoppen.
+
+### TRANSFORM: bericht, zone, window, watermark
+
+**Vast schema.** De JSON-waarde wordt geparst met `from_json` en een vast `StructType` (`tijdstip` als `Timestamp`, `locatie.lat`/`lon` als `Double`, `grootheid` als `String`, `meetwaarde` als `Double`). Een stream kan zijn schema niet zelf afleiden. Een bericht dat niet past, geeft `null`-velden in plaats van een fout. De Kafka-sleutel (`zone_key`), `partition` en `kafka_time` worden meegenomen om te debuggen.
+
+**Zone.** `round(lat, 4)` en `round(lon, 4)`. Spark rondt half-up af. De generator rekent de Kafka-sleutel op dezelfde manier uit, zodat sleutel en zone altijd overeenkomen.
+
+**Tumbling window op event time.** `window("tijdstip", "5 minutes")` groepeert op het tijdstip van de meting, niet op het moment dat Kafka het bericht ontving. Een LoRa-bericht dat te laat binnenkomt, valt zo toch in het window van zijn meting. Tumbling: windows van 5 minuten die niet overlappen (`12:00–12:05`, `12:05–12:10`, ...), elke meting telt in precies één window.
+
+**Watermark van 3 minuten.** `withWatermark("tijdstip", "3 minutes")`:
+
+- Spark houdt het grootste `tijdstip` bij dat hij al gezien heeft. Watermark = dat tijdstip − 3 minuten.
+- Een window is gesloten zodra de watermark voorbij het einde van het window is. Het window `12:00–12:05` sluit dus wanneer er een meting met `tijdstip` ≥ 12:08 binnenkomt.
+- Een bericht voor een window dat al gesloten is, wordt genegeerd (`numRowsDroppedByWatermark` per batch, in `stream.lastProgress` voor de laatste batch en in `stream.recentProgress` voor de recente batches). Een bericht dat te laat is maar voor een window dat nog open is, telt nog mee.
+- De state van gesloten windows wordt verwijderd. Zonder watermark zou Spark de state van alle windows voor altijd bijhouden.
+- De generator stuurt 3 % van de berichten 1 tot 6 minuten te laat. Een deel valt binnen de watermark, een deel niet.
+
+**Aggregatie.** Per window, `grootheid`, `zone_lat`, `zone_lon`: `avg(meetwaarde)` en `count(*)`. Het aantal metingen (`n_readings`) is nodig in `S2_02` om windows correct samen te voegen, en toont op hoeveel metingen een gemiddelde steunt.
+
+### LOAD: Delta
+
+- `writeStream.format("delta")` met **output mode `append`**. Bij een aggregatie met watermark schrijft append een window pas weg als het gesloten is, en daarna nooit meer opnieuw. Alles wat in Delta staat is dus definitief (opdracht: "resultaten die definitief zijn"). `update` zou tussenresultaten schrijven die later nog veranderen, en wordt door de Delta-sink ook niet ondersteund (enkel `append` en `complete`; updates kunnen alleen via `foreachBatch` met een `MERGE`). `complete` herschrijft elke batch de hele tabel en kan niet met een watermark state opruimen.
+- Omdat elke rij definitief is, is de Delta-tabel append-only: geen `MERGE` nodig.
+- **Checkpoint** (`checkpointLocation`): Kafka-offsets en de state van de open windows. Na een herstart gaat de query verder waar hij stopte. Samen met de transactielog van Delta (één commit per batch-id) wordt elke batch exact één keer geschreven, ook als een batch na een crash opnieuw loopt.
+
+Kolommen van `movingsense_zone_avg`:
+
+| Kolom | Type | Inhoud |
+|---|---|---|
+| `window_start` | timestamp | Begin van het window (UTC) |
+| `window_end` | timestamp | Einde van het window (exclusief) |
+| `grootheid` | string | `GELUID` / `FIJNSTOF` / `TEMPERATUUR` |
+| `zone_lat` | double | Breedtegraad afgerond op 4 decimalen |
+| `zone_lon` | double | Lengtegraad afgerond op 4 decimalen |
+| `avg_meetwaarde` | double | Gemiddelde van de metingen in die zone en dat window |
+| `n_readings` | long | Aantal metingen |
+
+### Wanneer staat een window in Delta?
+
+- Het window `12:00–12:05` sluit zodra een meting van 12:08 of later binnenkomt. De generator stuurt een minuut pas als die voorbij is. Daarna volgt nog tot 30 s tot de volgende trigger, en de append wordt pas in de batch daarna weggeschreven. Reken dus op 4 à 5 minuten na het einde van het window.
+- De watermark schuift alleen op als er nieuwe data binnenkomt. Als de generator stopt, worden de laatste windows niet weggeschreven tot er weer berichten komen.
+
+### Watermarktest (`watermark_test = True`)
+
+Toont dat de watermark werkt, terwijl de generator live draait en de query loopt:
+
+1. Er worden twee testberichten naar Kafka gestuurd voor een zone buiten Antwerpen (51.0000 / 4.0000, daar meet de generator nooit):
+   - **A**: `tijdstip` 1 minuut geleden, waarde 99.9. Zijn window is nog open.
+   - **B**: `tijdstip` 15 minuten geleden, waarde 11.1. Zijn window is al lang gesloten.
+2. Na 10 minuten (A's window is dan gesloten en weggeschreven) wordt de testzone uit Delta getoond.
+3. Verwacht: enkel A staat in Delta (`avg_meetwaarde` 99.9, `n_readings` 1). B is genegeerd.
+4. De cel telt `numRowsDroppedByWatermark` op over alle batches sinds de testberichten verstuurd zijn. Dat is minstens 1 (B), plus eventuele late berichten van de generator zelf.
+5. Daarna wordt de testrij weer uit Delta verwijderd.
+
+Resultaat: testberichten verstuurd om 11:37:58 UTC. In Delta stond enkel A, in het window 11:35–11:40 (`avg_meetwaarde` 99.9, `n_readings` 1). Van B (window 11:20–11:25, waarde 11.1) stond er niets in Delta.
+
+## S2_02: heatmap
+
+### Periode
+
+| Parameter | Standaard | Inhoud |
+|---|---|---|
+| `period_end` | `None` | Einde van de periode, `"yyyy-MM-dd HH:mm:ss"` in UTC. `None` = het einde van het laatste window in Delta |
+| `period_minutes` | 5 | Lengte van de periode, een veelvoud van 5. 5 = één window = de vraag van de opdracht |
+| `zone_shape` | `"rectangle"` | Hoe een zone getekend wordt, zie hieronder |
+
+- De Delta-tabel wordt als gewone batch gelezen, niet als stream. Ze bevat alleen definitieve windows.
+- Voor een periode van meer dan 5 minuten worden de windows per zone samengevoegd met een gewogen gemiddelde: `Σ(avg_meetwaarde · n_readings) / Σ n_readings`. Dat is exact het gemiddelde van alle metingen in die periode. Een gewoon gemiddelde van de gemiddelden zou een window met 1 meting even zwaar laten wegen als een window met 10.
+
+### Kaart
+
+- Eén kaart per grootheid (folium, op Leaflet). Interactief in de notebook: zoomen en verschuiven.
+- Kleur groen → geel → rood, van de laagste tot de hoogste waarde op die kaart. De schaal is dus relatief per kaart en per periode.
+- `zone_shape = "rectangle"`: alle zones samen als één afbeelding, één pixel per zone, met de echte grootte van de zone (inzoomen om de zones te zien). Dat blijft snel, ook met tienduizenden zones. De kaart staat in Web Mercator, dus de rijen worden op de Mercator-schaal geplaatst. Zonder die correctie verschuiven de zones tot 1 à 2 zones.
+- `zone_shape = "circle"`: één punt per zone met een tooltip (gemiddelde en aantal metingen). Handig om waarden af te lezen, maar traag met veel zones.
+- Achtergrond: `Esri.WorldGrayCanvas` (grijs, zodat de kleuren opvallen). Internet is nodig: folium laadt Leaflet en de achtergrond online, zonder internet blijft de hele kaart leeg.
+- Met 500 fietsen in de generator valt er in 5 minuten in de meeste zones maar één meting. Een langere periode (`period_minutes`) of meer fietsen (`N_VEHICLES`) geeft een vollere kaart.
