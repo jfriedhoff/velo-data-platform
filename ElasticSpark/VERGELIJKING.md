@@ -7,7 +7,7 @@ S1 en S2 verwerken dezelfde MovingSense-metingen tot een heatmap per grootheid, 
 1. [Overzicht](#1-overzicht)
 2. [Gelijkenissen](#2-gelijkenissen)
 3. [Verschillen per aspect](#3-verschillen-per-aspect)
-4. [Voor- en nadelen](#4-voor--en-nadelen)
+4. [Voor- en nadelen](#4-voor-en-nadelen)
 5. [Wat we zelf zagen](#5-wat-we-zelf-zagen)
 6. [Wanneer welke aanpak](#6-wanneer-welke-aanpak)
 7. [Conclusie](#7-conclusie)
