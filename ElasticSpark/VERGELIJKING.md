@@ -92,6 +92,41 @@ Generator ─> Kafka (movingsense) ─┤
 | Groot volume (≈ 310 000 berichten/min, ≈ 500 000 fietsen) | Niet getest | `OutOfMemoryError` in de Spark-driver (1 GB) met de standaard state store, die de state van ≈ 1 miljoen zonegroepen per window op de heap hield. Ook een batch van 2 000 000 berichten gaf zo een `OutOfMemoryError`. Daarom staat de state nu in RocksDB (op schijf) |
 | Opnieuw beginnen | Data stream verwijderen en de index template opnieuw installeren | `reset.sh`: topic, Delta-tabel en checkpoint. Een gewijzigd aantal shuffle-partities werkt pas na een reset, het ligt vast in de checkpoint |
 
+### Dezelfde 5 minuten in S1 en S2
+
+Vraag 2, FIJNSTOF, telkens hetzelfde window van 5 minuten en dezelfde berichten. Links Kibana (S1), rechts de kaartcode van `S2_02` (S2).
+
+**Instellingen van de opdracht** (500 fietsen, 1 meting per minuut), 29/10 16:00–16:05 UTC, hetzelfde kaartbeeld (centrum Groenplaats, Kibana-zoom 14 = Leaflet-zoom 15: Kibana gebruikt tegels van 512 pixels, Leaflet van 256):
+
+| S1: Kibana | S2: Spark + folium |
+|---|---|
+| ![S1, FIJNSTOF, 5 minuten](ELK/img/q2_heatmap_fijnstof_5min.png) | ![S2, FIJNSTOF, 5 minuten](SparkStreaming/img/08_5min_fijnstof_kibana_view.png) |
+
+**Demorun** (10 000 fietsen, 3 metingen per minuut), 28/10 16:00–16:05 UTC. De demodata is niet meer beschikbaar, dus de S2-kaart is een bestaande afbeelding met een ander kaartbeeld (één zoomniveau dichter, rond Groenplaats):
+
+| S1: Kibana | S2: Spark + folium |
+|---|---|
+| ![S1, FIJNSTOF, 5 minuten, demorun](ELK/img/demo/q2_heatmap_fijnstof_5min.png) | ![S2, FIJNSTOF, 5 minuten, demorun](SparkStreaming/img/demo/01_5min_fijnstof_zoom.png) |
+
+Wat de paren tonen:
+
+- **Celgrootte.** S1 groepeert met `geotile_grid` precisie 22 (≈ 6 m × 6 m ≈ 36 m²), S2 met 4 decimalen (≈ 11 m × 7 m ≈ 78 m²). Beide liggen binnen de 10–100 m² van de opdracht, maar het zijn andere cellen: een S1-cel en een S2-zone komen niet één op één overeen.
+- **Tekening.** Kibana tekent elke cel als stip van vaste grootte op het scherm, S2 tekent elke zone op zijn echte grootte. Daardoor lijkt de S1-kaart veel voller, terwijl er evenveel metingen achter zitten. Bij de instellingen van de opdracht zijn de S2-zones op dit zoomniveau maar enkele pixels groot.
+- **Resolutie bij het zoomen.** In Kibana hangt de precisie af van het zoomniveau: inzoomen geeft fijnere cellen. De S2-zones liggen vast in Delta: inzoomen maakt ze alleen groter.
+- **Achtergrond.** Kibana gebruikt zijn eigen basiskaart, S2 `Esri.WorldGrayCanvas`. Beide tekenen de oevers van de Schelde net anders dan de OpenStreetMap-gegevens van de generator.
+
+**Grovere cellen, 24 uur** (instellingen van de opdracht, 28/10 20:05 → 29/10 20:05 UTC), de hele stad (Kibana-zoom 11 = Leaflet-zoom 12):
+
+| S1: Kibana, uitgezoomd | S2: zones op 3 decimalen |
+|---|---|
+| ![S1, FIJNSTOF, 24 uur, hele stad](ELK/img/q2_heatmap_fijnstof_24h_stad.png) | ![S2, FIJNSTOF, 24 uur, 3 decimalen](SparkStreaming/img/07_24h_3dec_fijnstof.png) |
+
+- **S1** kiest de grovere cellen zelf: op zoom 11 vraagt Kibana per kaarttegel `grid_precision` 8, dus geotile-precisie 11 + 8 = 19 (≈ 48 m × 48 m ≈ 2 300 m²). Dezelfde ruwe metingen, er wordt niets opnieuw verwerkt. Het label van de laag zegt nog "geotile 22, ~36 m²", maar dat klopt enkel op zoom 14.
+- **S2** heeft de zones van 4 decimalen in Delta. Grovere zones (3 decimalen, ≈ 111 m × 70 m ≈ 7 800 m²) maakt `S2_02` door ze af te ronden en gewogen samen te voegen. Fijner dan 4 decimalen kan niet meer.
+- Op dit zoomniveau overlappen de stippen van Kibana, waardoor de hele stad gevuld lijkt. In S2 heeft elke zone zijn echte grootte en blijven de gaten zichtbaar waar niemand reed. Het patroon is in beide hetzelfde: hoog langs de grote wegen en in de haven.
+
+Alle afbeeldingen per aanpak: `SparkStreaming/README.md` (Resultaten) en `ELK/img/README.md`.
+
 ## 6. Wanneer welke aanpak
 
 | Situatie | Beste keuze | Waarom |

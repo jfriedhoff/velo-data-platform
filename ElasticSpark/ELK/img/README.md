@@ -8,6 +8,7 @@ Dezelfde run als de S2-afbeeldingen in `ElasticSpark/SparkStreaming/img/`: voor 
 |---|---|
 | `q1_evolutie_geluid_groenplaats.png` | Vraag 1: Lens-grafiek uit het dashboard, periode 28/10/2026 21:00 → 29/10/2026 21:00 lokale tijd (20:00 → 20:00 UTC). Binnen 100 m van Groenplaats meten 500 fietsen maar 0 tot ≈ 6 keer per uur: veel uren zonder meting (gaten in de lijn) en losse punten. Overdag ≈ 45–49 dB. Uitgesneden tot de grafiek |
 | `q2_heatmap_fijnstof_5min.png` | Vraag 2: kaart FIJNSTOF, 29/10/2026 17:00 → 17:05 lokale tijd (16:00 → 16:05 UTC, hetzelfde window als de S2-kaarten). Zoom 14 = geotile-precisie 22 (≈ 36 m²). In 5 minuten maar enkele tientallen cellen in het centrum, net als de ingezoomde S2-kaart. Elke stip is één cel, door Kibana getekend als stip van vaste grootte |
+| `q2_heatmap_fijnstof_24h_stad.png` | Vraag 2-kaart uitgezoomd op de hele stad (zoom 11), 28/10/2026 21:05 → 29/10/2026 21:05 lokale tijd (24 uur). Kibana gebruikt hier `grid_precision` 8 per tegel, dus geotile-precisie 19 (≈ 48 m × 48 m ≈ 2 300 m²), niet 22 zoals het label zegt. Vergelijking met de S2-zones van 3 decimalen in `VERGELIJKING.md` |
 
 ## Demorun (`demo/`)
 
