@@ -56,6 +56,8 @@ Generator ─> Kafka (movingsense) ─┤
 | **Visualisatie** | Kibana: zonder code, interactief, filters en tijdkiezer ingebouwd | Zelf te bouwen (folium). Meer werk, maar volledige controle (bv. echte zonegrootte, gewogen gemiddelde over een periode) |
 | **Beantwoorde vragen** | Vraag 1 (evolutie rond een coördinaat, perimeter 100 m) en vraag 2 (heatmap 5 minuten) | Heatmap 5 minuten. Vraag 1 kan enkel benaderend: de perimeter wordt een verzameling zones van 78 m² en de tijd stappen van 5 minuten |
 | **Configuratie vs code** | Vooral configuratie: pipeline, index template, Kibana-objecten (`.ndjson`), queries als JSON | Python-code in notebooks: schema, zones, watermark, output mode, checkpoint, trigger |
+| **Complexiteit van de queries** | Elke analysevraag is één query van ≈ 25 regels JSON: een `bool.filter` (grootheid, periode, `geo_distance`) en één aggregatie (`date_histogram` of `geotile_grid`) met `avg`. Er is geen code rond de query nodig | Het "antwoord" zit in het streamingjob (≈ 95 regels code, zonder debugcellen) en de heatmap-notebook (≈ 75 regels). Daarna is een vraag een simpele lees- en filteroperatie op de Delta-tabel, maar het rekenwerk (zone, window, watermark) zit in code die vooraf geschreven moet zijn |
+| **Opslagvolume** | Eén document per meting: gemeten ≈ 80 bytes per document (1,66 miljoen documenten = 132 MB, 1 primary shard, geen replica's). Groeit lineair met het aantal berichten | Eén rij per window, grootheid en zone: groeit met het aantal actieve zones, niet met het aantal berichten. Met 500 fietsen is `n_readings` bijna altijd 1, dus het verschil is dan klein; het wordt groter naarmate meer metingen in dezelfde zone vallen |
 
 ## 4. Voor- en nadelen
 
@@ -69,6 +71,7 @@ Generator ─> Kafka (movingsense) ─┤
 | Kibana: kaarten en grafieken zonder code, interactief zoomen en filteren | De resolutie in Kibana Maps hangt van het zoomniveau af: een vaste celgrootte vraagt extra aandacht |
 | Geo-functies ingebouwd (`geo_point`, `geo_distance`, `geotile_grid`) | Te late berichten weglaten kan enkel met eigen logica op de klok (niet op de data), wat ook de historiek zou weggooien |
 | Vooral configuratie, weinig code | At-least-once: na een crash zijn dubbele documenten mogelijk |
+| Queries blijven kort: één filter en één aggregatie (≈ 25 regels JSON) per analysevraag | Elke bewaarde meting kost opslag (≈ 80 bytes), ook als enkel het gemiddelde per zone nodig is. Naar schatting (niet gemeten) is dat bij 10 000 fietsen met 3 metingen per minuut ≈ 43 miljoen documenten ≈ 3,4 GB per dag |
 
 ### S2: Spark Structured Streaming
 
