@@ -41,7 +41,21 @@ Controle:
 curl -s 'localhost:9200/_data_stream/metrics-movingsense-default?pretty'   # status GREEN, template movingsense
 curl -s 'localhost:9200/metrics-movingsense-default/_count'
 docker logs elk_kafka-logstash-1 2>&1 | grep 'Adding newly assigned partitions'  # 3 consumer threads, 1 partitie elk
+curl -s 'localhost:9200/metrics-movingsense-default/_mapping?pretty'           # mapping uit de index template
 ```
+
+### Het document bekijken zoals Logstash het stuurt
+
+```bash
+curl -s 'localhost:9200/metrics-movingsense-default/_search?size=1&filter_path=hits.hits._source&pretty'
+```
+
+- Elasticsearch bewaart de JSON die Logstash stuurt ongewijzigd in `_source`; de mapping bepaalt enkel hoe de velden geïndexeerd worden. `filter_path=hits.hits._source` laat de zoekmetadata weg.
+- Je ziet de meting zoals de generator ze stuurt (`tijdstip`, `locatie` als `{lat, lon}`, `grootheid`, `meetwaarde`), aangevuld door Logstash met `@timestamp` en het object `data_stream` (`type`, `dataset`, `namespace`).
+- De JSON-weergave van een document in Kibana Discover toont **niet** `_source`, maar de velden zoals Elasticsearch ze teruggeeft (`fields`-API):
+  - elke waarde is een lijst (`"grootheid": ["FIJNSTOF"]`), omdat een veld in Elasticsearch meerdere waarden kan hebben;
+  - geneste velden staan met hun volledige naam (`data_stream.dataset`), zoals ze geïndexeerd zijn;
+  - `locatie` staat als GeoJSON-punt met **eerst lengtegraad, dan breedtegraad** (`"coordinates": [4.38, 51.18]`), omgekeerd ten opzichte van `{lat, lon}`.
 
 ### Opnieuw beginnen
 
@@ -160,7 +174,7 @@ Importeren (Kibana op http://localhost:5601): `ElasticSpark/ELK/kibana/import_sa
 |---|---|---|
 | Data view | `movingsense` | `metrics-movingsense-*`, tijdveld `@timestamp` |
 | Lens | `movingsense-q1` | Vraag 1 |
-| Map | `movingsense-q2` | Vraag 2 |
+| Map | `movingsense-q2` | Vraag 2: overzicht in vakken (zoom 11–13) en zones van ≈ 36 m² (zoom 14) |
 | Dashboard | `movingsense-dashboard` | Beide vragen samen |
 
 ### Vraag 1: Lens-lijngrafiek
@@ -169,22 +183,30 @@ Importeren (Kibana op http://localhost:5601): `ElasticSpark/ELK/kibana/import_sa
 - Linkeras: gemiddelde meetwaarde (dB). Rechteras: aantal metingen per uur, zodat zichtbaar is op hoeveel metingen elk gemiddelde steunt. Uren zonder metingen zijn gaten in de lijn.
 - Het filterlabel toont "Warning": Kibana markeert zo een custom DSL-filter dat met de hand in een saved object staat. Het filter wordt wel toegepast: de grafiek toont maximaal 9 metingen per uur, net als de DSL-query (77 metingen in 24 u), tegenover 89.520 GELUID-metingen in heel Antwerpen.
 
-### Vraag 2: Maps-laag met gemiddelde per zone
+### Vraag 2: kaart met twee lagen, wisselend op zoomniveau
 
-- Laag van het type *Clusters* (`ES_GEO_GRID` op `locatie`): dezelfde `geotile_grid` + `avg` als de DSL-query, met filter `grootheid : "FIJNSTOF"` en tijdvenster `now-12m` tot `now-7m`. Kleur = gemiddelde meetwaarde (geel → rood).
-- **Resolutie hangt af van het zoomniveau.** Kibana vraagt per kaarttegel op zoom z een `geotile_grid` met precisie z + delta (Coarse +2, Fine +3, Most fine +4, Super fine +8). Gemeten in de requests van Kibana (Inspect → Requests): op zoom 14 met *Super fine* gaat de request naar tegel `14/x/y` met `gridPrecision=8`, dus precisie 22 ≈ 36 m².
+Beide lagen zijn van het type *Clusters* (`ES_GEO_GRID` op `locatie`): dezelfde `geotile_grid` + `avg` als de DSL-query, met filter `grootheid : "FIJNSTOF"` en tijdvenster `now-12m` tot `now-7m`. Kleur = gemiddelde meetwaarde (geel → rood). De kaart opent op zoom 11 en kan zoomen tussen 11 en 14.
 
-  | Zoom (Super fine) | Precisie | Cel in Antwerpen | 10–100 m²? |
-  |---|---|---|---|
-  | 13 | 21 | ≈ 143 m² | te groot |
-  | **14** | **22** | **≈ 36 m²** | **ja** |
-  | 15 | 23 | ≈ 9 m² | te klein |
+| Zoom | Laag | Resolutie | Precisie | Cel in Antwerpen | Weergave |
+|---|---|---|---|---|---|
+| 11 | Overzicht | Most fine (+4) | 15 | ≈ 766 m | vakken |
+| 12 | Overzicht | Most fine (+4) | 16 | ≈ 383 m | vakken |
+| 13 | Overzicht | Most fine (+4) | 17 | ≈ 192 m | vakken |
+| **14** | **Analysevraag** | **Super fine (+8)** | **22** | **≈ 6 m × 6 m ≈ 36 m²** | **punten** |
 
-- Daarom staat de kaart **vast op zoom 14** (min- en max-zoom 14 in de kaartinstellingen): zoomen zou de resolutie stilletjes veranderen.
-  Gevolg: een paneel van ~1400 px breed toont ongeveer 4 km rond Groenplaats, niet de hele stad. De data dekt wel heel Antwerpen: **verschuif de kaart** om andere wijken te zien. Uitzoomen zou de cellen groter maken dan 100 m².
-- Een cel van 6 m is op zoom 14 maar ~1 pixel. Elke cel wordt daarom getekend als **punt op het celmidden** (weergave "points" i.p.v. "grid"); de aggregatie blijft per cel van 36 m².
+- **Analysevraag (zoom 14).** Alleen deze laag beantwoordt de vraag (resolutie tussen 10 en 100 m²). Kibana vraagt per kaarttegel op zoom z een `geotile_grid` met precisie z + delta (Coarse +2, Fine +3, Most fine +4, Super fine +8; zo staat het in de broncode van Kibana). Op zoom 14 met *Super fine* is dat 14 + 8 = 22. Op zoom 13 zou het 21 zijn (≈ 143 m², te groot), op zoom 15 23 (≈ 9 m², te klein); daarom kan de kaart niet verder dan 14 en is deze laag alleen op 14 zichtbaar.
+  - Een paneel van ~1400 px breed toont op zoom 14 ongeveer 4 km. De data dekt heel Antwerpen: **verschuif de kaart** om andere wijken te zien.
+  - Een cel van 6 m is op zoom 14 maar 2 pixels breed (een kaarttegel van ≈ 1 530 m wordt 512 px getekend; nagemeten in de vectortegel van `_mvt`). Elke cel wordt daarom getekend als **punt op het celmidden** (weergave "points" i.p.v. "grid"); de aggregatie blijft per cel van 36 m².
+- **Overzicht (zoom 11–13).** Toont de hele stad als echte vakken, zodat het patroon in één oogopslag leesbaar is. Deze laag beantwoordt de analysevraag niet (de vakken zijn veel groter dan 100 m²); ze is een extra overzicht.
+  - Met *Most fine* is een vak op elk zoomniveau 32 px breed; het zoomniveau bepaalt dus hoeveel meter een vak is. De stad inclusief haven is ≈ 19 km × 26 km en past pas op zoom 11 in het paneel.
+  - Precisie = zoomniveau naar boven afgerond + 4. Op een tussenliggend zoomniveau (bv. 11,5) krijg je dus al de vakken van zoom 12.
+  - Gemeten met 10 000 fietsen en 6 metingen per minuut (30/10 16:00–16:05 UTC): 399 / 1 402 / 4 866 vakken op zoom 11 / 12 / 13, met een mediaan van 137 / 40 / 11 metingen per vak. Op zoom 14 heeft 93 % van de cellen maar één meting. Met de instellingen van de opdracht (500 fietsen, 1 meting per minuut) waren het op zoom 11 185 vakken met een mediaan van 2 metingen.
+  - Het kleurbereik in de legende (≈ 5–27) berekent Kibana uit de afzonderlijke metingen, niet uit de gemiddelden per vak. De gemiddelden per vak liggen dichter bij elkaar, dus de vakken verschillen minder in kleur dan de punten op zoom 14.
+- **Aandachtspunten bij het aanpassen van de kaart:**
+  - Kibana gebruikt vectortegels (`MVT_VECTOR`) alleen bij *Super fine*; bij Coarse, Fine en Most fine is een grid-laag een `GEOJSON_VECTOR`-laag (één zoekopdracht over het kaartbeeld i.p.v. per tegel). Een laag die als `MVT_VECTOR` met *Most fine* in het saved object staat, toont wel de randen van de vakken maar geen kleur: de kleurschaal zoekt dan het veld `avg_of_meetwaarde`, terwijl de tegels `avg_of_meetwaarde.value` bevatten.
+  - De kaartbibliotheek (MapLibre) verbergt een laag vanaf zijn `maxZoom`. De puntenlaag staat daarom op zoom 14–24 (de kaart zelf gaat niet verder dan 14) en de overzichtslaag op 11–13,99. Met 14–14 zou de puntenlaag nooit zichtbaar zijn.
 - Het laagtype *Heat map* van Kibana is niet gebruikt: dat toont de dichtheid (aantal of som), niet het gemiddelde per zone.
-- De achtergrondkaart komt van de Elastic Maps Service (internet nodig). Zonder internet blijven de punten zichtbaar, enkel zonder straten.
+- De achtergrondkaart komt van de Elastic Maps Service (internet nodig). Zonder internet blijven de punten en vakken zichtbaar, enkel zonder straten.
 
 ### Screenshots
 
@@ -196,4 +218,4 @@ Alle screenshots met uitleg staan in [`img/README.md`](img/README.md). Dezelfde 
 
 ### Dashboard
 
-Het dashboard gebruikt standaard "Last 24 hours" (voor vraag 1). Het kaartpaneel heeft een eigen tijdsbereik (`now-12m` tot `now-7m`), zichtbaar als badge op het paneel, zodat de heatmap altijd over 5 minuten gaat.
+Het dashboard gebruikt standaard "Last 24 hours" (voor vraag 1). Het kaartpaneel heeft een eigen tijdsbereik (`now-12m` tot `now-7m`), zichtbaar als badge op het paneel, zodat de heatmap altijd over 5 minuten gaat. Het paneel opent op zoom 11 met het overzicht van de stad; zoom in tot 14 voor de zones van de analysevraag.

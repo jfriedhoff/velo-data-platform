@@ -24,3 +24,4 @@ Kibana toont tijden in de tijdzone van de browser (Brussel, UTC+1). De S2-afbeel
 ## Aandachtspunten
 
 - De tijd is voor beide screenshots handmatig ingesteld in de tijdkiezer en **niet opgeslagen**. De opgeslagen kaart gebruikt nog altijd `now-12m` → `now-7m`, het dashboard `now-24h` → `now`.
+- Alle kaartscreenshots zijn genomen vóór de kaart een overzichtslaag kreeg (06/11). De screenshots op zoom 14 tonen nog altijd wat de kaart op zoom 14 toont. `q2_heatmap_fijnstof_24h_stad.png` niet meer: de huidige kaart toont op zoom 11 vakken van ≈ 766 m (geotile-precisie 15) in plaats van punten van precisie 19 (zie `../README.md`, Vraag 2).
