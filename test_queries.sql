@@ -1,9 +1,9 @@
 -- =====================================================================
 -- Validation queries on the operational Velo database (PostgreSQL)
--- Purpose: verify every assumption in analyse.md against the source.
+-- Purpose: verify every assumption in analysis.md against the source.
 -- Each query states the result found on the test data.
 -- Run against database "velo", schema "public".
--- "Valid ride" = duration > 0 (endtime > starttime), as in analyse.md.
+-- "Valid ride" = duration > 0 (endtime > starttime), as in analysis.md.
 -- Rides with a duration <= 0 were deleted from the source on the client's request
 -- (see the cleanup at the end of this file); the results below are after that cleanup.
 -- Distance and speed analyses additionally require start point <> end point.
@@ -452,7 +452,7 @@ ORDER BY subscriptiontypeid;
 
 
 -- =====================================================================
--- 11. Cleanup of the source (client's request, see questions.md ronde 5)
+-- 11. Cleanup of the source (client's request, see "Invalid rides" in analysis.md §2.3)
 -- Rides with a duration of 0 or a negative duration are a simulation error.
 -- WARNING: this deletes rows. Already executed on the velo database;
 -- running it again deletes nothing. Rebuild fact_ride afterwards.

@@ -1,27 +1,29 @@
 # Screenshots S1 (Kibana)
 
-## Instellingen van de opdracht: 500 fietsen, 1 meting per minuut
+The screenshots were taken before the Kibana objects were translated to English, so the titles and axis labels in them are still in Dutch.
 
-Dezelfde run als de S2-afbeeldingen in `ElasticSpark/SparkStreaming/img/`: voor GELUID tussen 29/10 16:00 en 16:05 UTC tellen Elasticsearch en Spark allebei 668 metingen.
+## Assignment settings: 500 bikes, 1 measurement per minute
 
-| Bestand | Inhoud |
+The same run as the S2 images in `ElasticSpark/SparkStreaming/img/`: for GELUID between 29/10 16:00 and 16:05 UTC, Elasticsearch and Spark both count 668 measurements.
+
+| File | Contents |
 |---|---|
-| `q1_evolutie_geluid_groenplaats.png` | Vraag 1: Lens-grafiek uit het dashboard, periode 28/10/2026 21:00 → 29/10/2026 21:00 lokale tijd (20:00 → 20:00 UTC). Binnen 100 m van Groenplaats meten 500 fietsen maar 0 tot ≈ 6 keer per uur: veel uren zonder meting (gaten in de lijn) en losse punten. Overdag ≈ 45–49 dB. Uitgesneden tot de grafiek |
-| `q2_heatmap_fijnstof_5min.png` | Vraag 2: kaart FIJNSTOF, 29/10/2026 17:00 → 17:05 lokale tijd (16:00 → 16:05 UTC, hetzelfde window als de S2-kaarten). Zoom 14 = geotile-precisie 22 (≈ 36 m²). In 5 minuten maar enkele tientallen cellen in het centrum, net als de ingezoomde S2-kaart. Elke stip is één cel, door Kibana getekend als stip van vaste grootte |
-| `q2_heatmap_fijnstof_24h_stad.png` | Vraag 2-kaart uitgezoomd op de hele stad (zoom 11), 28/10/2026 21:05 → 29/10/2026 21:05 lokale tijd (24 uur). Kibana gebruikt hier `grid_precision` 8 per tegel, dus geotile-precisie 19 (≈ 48 m × 48 m ≈ 2 300 m²), niet 22 zoals het label zegt. Vergelijking met de S2-zones van 3 decimalen in `VERGELIJKING.md` |
+| `q1_noise_over_time_groenplaats.png` | Question 1: Lens chart from the dashboard, period 28/10/2026 21:00 → 29/10/2026 21:00 local time (20:00 → 20:00 UTC). Within 100 m of Groenplaats, 500 bikes measure only 0 to ≈ 6 times per hour: many hours without a measurement (gaps in the line) and isolated points. During the day ≈ 45–49 dB. Cropped to the chart |
+| `q2_heatmap_pm_5min.png` | Question 2: FIJNSTOF map, 29/10/2026 17:00 → 17:05 local time (16:00 → 16:05 UTC, the same window as the S2 maps). Zoom 14 = geotile precision 22 (≈ 36 m²). In 5 minutes only a few dozen cells in the centre, just like the zoomed-in S2 map. Every dot is one cell, drawn by Kibana as a dot of fixed size |
+| `q2_heatmap_pm_24h_city.png` | Question 2 map zoomed out to the whole city (zoom 11), 28/10/2026 21:05 → 29/10/2026 21:05 local time (24 hours). Here Kibana uses `grid_precision` 8 per tile, so geotile precision 19 (≈ 48 m × 48 m ≈ 2,300 m²), not 22 as the label says. Compared with the S2 zones of 3 decimals in `COMPARISON.md` |
 
-## Demorun (`demo/`)
+## Demo run (`demo/`)
 
-Genomen uit de demorun met **10 000 fietsen en 3 metingen per minuut** (niet de instellingen van de opdracht: 500 fietsen, 1 meting per minuut). Dezelfde data als de S2-afbeeldingen in `ElasticSpark/SparkStreaming/img/demo/`: voor GELUID tussen 28/10 16:00 en 16:05 UTC telt Elasticsearch 42 599 metingen, evenveel als Spark.
+Taken from the demo run with **10,000 bikes and 3 measurements per minute** (not the assignment's settings of 500 bikes and 1 measurement per minute). The same data as the S2 images in `ElasticSpark/SparkStreaming/img/demo/`: for GELUID between 28/10 16:00 and 16:05 UTC, Elasticsearch counts 42,599 measurements, the same as Spark.
 
-Kibana toont tijden in de tijdzone van de browser (Brussel, UTC+1). De S2-afbeeldingen staan in UTC.
+Kibana shows times in the browser's time zone (Brussels, UTC+1). The S2 images are in UTC.
 
-| Bestand | Inhoud |
+| File | Contents |
 |---|---|
-| `demo/q1_evolutie_geluid_groenplaats.png` | Vraag 1: Lens-grafiek uit het dashboard, gemiddeld GELUID binnen 100 m van Groenplaats en aantal metingen per uur. Periode 28/10/2026 14:00 → 29/10/2026 14:00 lokale tijd (13:00 → 13:00 UTC). Overdag ≈ 45–47 dB en 200–260 metingen per uur, 's nachts ≈ 42–43 dB en 10–25 metingen per uur. Uitgesneden tot de grafiek |
-| `demo/q2_heatmap_fijnstof_5min.png` | Vraag 2: kaart FIJNSTOF, 28/10/2026 17:00 → 17:05 lokale tijd (16:00 → 16:05 UTC, hetzelfde window als de S2-kaarten). Zoom 14 = geotile-precisie 22 (≈ 36 m²). Elke stip is één cel, door Kibana getekend als stip van vaste grootte: de kaart lijkt daardoor voller dan de werkelijke celgrootte |
+| `demo/q1_noise_over_time_groenplaats.png` | Question 1: Lens chart from the dashboard, average GELUID within 100 m of Groenplaats and number of measurements per hour. Period 28/10/2026 14:00 → 29/10/2026 14:00 local time (13:00 → 13:00 UTC). During the day ≈ 45–47 dB and 200–260 measurements per hour, at night ≈ 42–43 dB and 10–25 measurements per hour. Cropped to the chart |
+| `demo/q2_heatmap_pm_5min.png` | Question 2: FIJNSTOF map, 28/10/2026 17:00 → 17:05 local time (16:00 → 16:05 UTC, the same window as the S2 maps). Zoom 14 = geotile precision 22 (≈ 36 m²). Every dot is one cell, drawn by Kibana as a dot of fixed size: this makes the map look fuller than the actual cell size |
 
-## Aandachtspunten
+## Notes
 
-- De tijd is voor beide screenshots handmatig ingesteld in de tijdkiezer en **niet opgeslagen**. De opgeslagen kaart gebruikt nog altijd `now-12m` → `now-7m`, het dashboard `now-24h` → `now`.
-- Alle kaartscreenshots zijn genomen vóór de kaart een overzichtslaag kreeg (06/11). De screenshots op zoom 14 tonen nog altijd wat de kaart op zoom 14 toont. `q2_heatmap_fijnstof_24h_stad.png` niet meer: de huidige kaart toont op zoom 11 vakken van ≈ 766 m (geotile-precisie 15) in plaats van punten van precisie 19 (zie `../README.md`, Vraag 2).
+- For both screenshots the time was set manually in the time picker and **not saved**. The saved map still uses `now-12m` → `now-7m`, the dashboard `now-24h` → `now`.
+- All map screenshots were taken before the map got an overview layer (06/11). The screenshots at zoom 14 still show what the map shows at zoom 14. `q2_heatmap_pm_24h_city.png` no longer does: at zoom 11 the current map shows squares of ≈ 766 m (geotile precision 15) instead of points of precision 19 (see `../README.md`, Question 2).

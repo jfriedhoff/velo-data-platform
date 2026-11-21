@@ -27,6 +27,6 @@
     }
   },
   "_meta": {
-    "description": "MovingSense sensormetingen (S1). Zie ElasticSpark/ELK/README.md voor de motivatie per veld."
+    "description": "MovingSense sensor measurements (S1). See ElasticSpark/ELK/README.md for the reasoning per field."
   }
 }

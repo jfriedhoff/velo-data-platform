@@ -1,6 +1,6 @@
-# MovingSense – IoT-tijdreeksen met Elasticsearch en Spark Structured Streaming
+# MovingSense – IoT time series with Elasticsearch and Spark Structured Streaming
 
-Velo-fietsen met sensoren meten geluid, fijnstof en temperatuur in Antwerpen. Een generator stuurt de metingen naar Kafka. Daarna verwerken twee aanpakken dezelfde berichten:
+Velo bikes with sensors measure noise, particulate matter and temperature in Antwerp. A generator sends the measurements to Kafka. Two approaches then process the same messages:
 
 - **S1 (Romeo Weyns):** Logstash → Elasticsearch → Kibana
 - **S2 (Jonas Friedhoff):** Spark Structured Streaming → Delta → heatmap
@@ -8,64 +8,66 @@ Velo-fietsen met sensoren meten geluid, fijnstof en temperatuur in Antwerpen. Ee
 ```
                                   ┌─> Logstash ─> Elasticsearch (data stream) ─> Kibana        (S1)
 Generator ─> Kafka (movingsense) ─┤
-                                  └─> Spark Structured Streaming ─> Delta ─> folium-heatmap    (S2)
+                                  └─> Spark Structured Streaming ─> Delta ─> folium heatmap    (S2)
 ```
 
-Deze pagina is het startpunt. De details staan in de README van elke map.
+This page is the starting point. The details are in the README of each folder.
 
-## Inhoudstafel
+The message fields and quantity values are Dutch, as specified by the assignment: `tijdstip` (timestamp), `locatie` (location), `grootheid` (quantity), `meetwaarde` (measured value), with the quantities `GELUID` (noise), `FIJNSTOF` (particulate matter) and `TEMPERATUUR` (temperature).
 
-1. [Mappen](#1-mappen)
-2. [Opdracht en waar het staat](#2-opdracht-en-waar-het-staat)
-3. [Opstarten](#3-opstarten)
-4. [Opnieuw beginnen](#4-opnieuw-beginnen)
+## Table of contents
 
-## 1. Mappen
+1. [Folders](#1-folders)
+2. [Requirements and where to find them](#2-requirements-and-where-to-find-them)
+3. [Getting started](#3-getting-started)
+4. [Starting over](#4-starting-over)
 
-| Map / bestand | Wie | Inhoud |
+## 1. Folders
+
+| Folder / file | Who | Contents |
 |---|---|---|
-| [`generator/`](generator/README.md) | S1 en S2 | Python-generator (geen Spark): fietsen die rondrijden in Antwerpen, ruimtelijk en temporeel patroon, late en verloren LoRa-berichten, Kafka-sleutel en partitionering |
-| [`ELK/`](ELK/README.md) | S1 | Logstash-pipeline, index template met vaste mappings, Elasticsearch-queries (DSL), Kibana-export (`.ndjson`), screenshots |
-| [`SparkStreaming/`](SparkStreaming/README.md) | S2 | Streamingjob (tumbling window van 5 minuten, watermark van 3 minuten, Delta), heatmap-notebook, VACUUM, resultaten en screenshots |
-| [`VERGELIJKING.md`](VERGELIJKING.md) | S1 en S2 | Vergelijking van beide aanpakken: gelijkenissen, verschillen, voor- en nadelen |
-| [`DEMOS.ipynb`](DEMOS.ipynb) | S1 en S2 | Toont met onze data waarom de zone de Kafka-sleutel is en niet de grootheid |
-| [`reset.sh`](reset.sh) | S1 en S2 | Maakt het Kafka-topic, de Delta-tabel en de checkpoint leeg |
+| [`generator/`](generator/README.md) | S1 and S2 | Python generator (no Spark): bikes riding around Antwerp, spatial and temporal pattern, late and lost LoRa messages, Kafka key and partitioning |
+| [`ELK/`](ELK/README.md) | S1 | Logstash pipeline, index template with fixed mappings, Elasticsearch queries (DSL), Kibana export (`.ndjson`), screenshots |
+| [`SparkStreaming/`](SparkStreaming/README.md) | S2 | Streaming job (5-minute tumbling window, 3-minute watermark, Delta), heatmap notebook, VACUUM, results and screenshots |
+| [`COMPARISON.md`](COMPARISON.md) | S1 and S2 | Comparison of both approaches: similarities, differences, pros and cons |
+| [`DEMOS.ipynb`](DEMOS.ipynb) | S1 and S2 | Shows with our data why the zone is the Kafka key and not the quantity |
+| [`reset.sh`](reset.sh) | S1 and S2 | Empties the Kafka topic, the Delta table and the checkpoint |
 
-## 2. Opdracht en waar het staat
+## 2. Requirements and where to find them
 
-| Vereiste | Waar |
+| Requirement | Where |
 |---|---|
-| Python-generator met realistische metingen in Antwerpen | [`generator/generator.py`](generator/generator.py), [Ruimtelijk en temporeel patroon](generator/README.md#ruimtelijk-en-temporeel-patroon) |
-| Logisch, ruimtelijk en temporeel patroon | [`generator/README.md`](generator/README.md#meetwaarde-per-grootheid), kaarten in [`SparkStreaming/README.md`](SparkStreaming/README.md#resultaten) |
-| Metingen logisch gepartitioneerd op het Kafka-topic | [Kafka: sleutel en partitionering](generator/README.md#kafka-sleutel-en-partitionering), [`DEMOS.ipynb`](DEMOS.ipynb) |
-| Logstash leest Kafka en schrijft naar Elasticsearch | [`ELK/logstash/pipeline/movingsense.conf`](ELK/logstash/pipeline/movingsense.conf), [Logstash-pipeline](ELK/README.md#logstash-pipeline-logstashpipelinemovingsenseconf) |
-| Indexmappings vooraf vastgelegd | [`ELK/elasticsearch/index_template.json`](ELK/elasticsearch/index_template.json), [Index template](ELK/README.md#index-template-elasticsearchindex_templatejson) |
-| Analysevragen via Elasticsearch-aggregaties | [`ELK/queries/`](ELK/queries/), [Analysevragen: Elasticsearch-queries](ELK/README.md#analysevragen-elasticsearch-queries-queries) |
-| Analysevragen gevisualiseerd in Kibana | [`ELK/kibana/movingsense_saved_objects.ndjson`](ELK/kibana/movingsense_saved_objects.ndjson), [Analysevragen: Kibana](ELK/README.md#analysevragen-kibana-kibana), [`ELK/img/`](ELK/img/README.md) |
-| Spark leest de stream van Kafka met tumbling windows van 5 minuten en een watermark van 3 minuten | [`S2_01_WINDOWED_AGGREGATION.ipynb`](SparkStreaming/S2_01_WINDOWED_AGGREGATION.ipynb), [S2_01: windowed aggregation](SparkStreaming/README.md#s2_01-windowed-aggregation) |
-| Definitieve resultaten naar een Delta-tabel | [LOAD: Delta](SparkStreaming/README.md#load-delta) (append mode) |
-| Heatmap op een kaart uit een andere notebook | [`S2_02_HEATMAP.ipynb`](SparkStreaming/S2_02_HEATMAP.ipynb), [S2_02: heatmap](SparkStreaming/README.md#s2_02-heatmap) |
-| Vergelijking S1 en S2 | [`VERGELIJKING.md`](VERGELIJKING.md) |
+| Python generator with realistic measurements in Antwerp | [`generator/generator.py`](generator/generator.py), [Spatial and temporal pattern](generator/README.md#spatial-and-temporal-pattern) |
+| Logical spatial and temporal pattern | [`generator/README.md`](generator/README.md#measured-value-per-quantity), maps in [`SparkStreaming/README.md`](SparkStreaming/README.md#results) |
+| Measurements logically partitioned on the Kafka topic | [Kafka: key and partitioning](generator/README.md#kafka-key-and-partitioning), [`DEMOS.ipynb`](DEMOS.ipynb) |
+| Logstash reads Kafka and writes to Elasticsearch | [`ELK/logstash/pipeline/movingsense.conf`](ELK/logstash/pipeline/movingsense.conf), [Logstash pipeline](ELK/README.md#logstash-pipeline-logstashpipelinemovingsenseconf) |
+| Index mappings defined up front | [`ELK/elasticsearch/index_template.json`](ELK/elasticsearch/index_template.json), [Index template](ELK/README.md#index-template-elasticsearchindex_templatejson) |
+| Analysis questions via Elasticsearch aggregations | [`ELK/queries/`](ELK/queries/), [Analysis questions: Elasticsearch queries](ELK/README.md#analysis-questions-elasticsearch-queries-queries) |
+| Analysis questions visualised in Kibana | [`ELK/kibana/movingsense_saved_objects.ndjson`](ELK/kibana/movingsense_saved_objects.ndjson), [Analysis questions: Kibana](ELK/README.md#analysis-questions-kibana-kibana), [`ELK/img/`](ELK/img/README.md) |
+| Spark reads the stream from Kafka with 5-minute tumbling windows and a 3-minute watermark | [`S2_01_WINDOWED_AGGREGATION.ipynb`](SparkStreaming/S2_01_WINDOWED_AGGREGATION.ipynb), [S2_01: windowed aggregation](SparkStreaming/README.md#s2_01-windowed-aggregation) |
+| Final results to a Delta table | [LOAD: Delta](SparkStreaming/README.md#load-delta) (append mode) |
+| Heatmap on a map from a separate notebook | [`S2_02_HEATMAP.ipynb`](SparkStreaming/S2_02_HEATMAP.ipynb), [S2_02: heatmap](SparkStreaming/README.md#s2_02-heatmap) |
+| Comparison of S1 and S2 | [`COMPARISON.md`](COMPARISON.md) |
 
-## 3. Opstarten
+## 3. Getting started
 
-De volgorde in het kort. De commando's staan in de README van elke map.
+The order in short. The commands are in the README of each folder.
 
-1. **Eenmalig:** `127.0.0.1 kafka` in het hosts-bestand, en de Python-pakketten van de generator installeren ([generator/README.md](generator/README.md#opstarten)).
-2. **Elasticsearch, Kibana en Kafka** starten, daarna de index template installeren, en pas dan Logstash starten ([ELK/README.md](ELK/README.md#opstarten)). De template moet er zijn voor het eerste bericht, anders raadt Elasticsearch de types.
-3. **Kibana-objecten** importeren: [`ELK/kibana/import_saved_objects.sh`](ELK/kibana/import_saved_objects.sh) ([Analysevragen: Kibana](ELK/README.md#analysevragen-kibana-kibana)).
-4. **Spark-container** starten met [`DockerSetup/deployDataArchitecture.sh`](../DockerSetup/deployDataArchitecture.sh) ([SparkStreaming/README.md](SparkStreaming/README.md#opstarten)). Die zit in hetzelfde Docker-netwerk (`datacomponents`) als Kafka.
-5. **Generator** starten, bv. `python ElasticSpark/generator/generator.py --fast-backfill` (7 dagen historiek, dan live, zie [generator/README.md](generator/README.md#opstarten)).
-6. **[`S2_01_WINDOWED_AGGREGATION`](SparkStreaming/S2_01_WINDOWED_AGGREGATION.ipynb)** uitvoeren tot en met `#LOAD`. De query blijft op de achtergrond draaien.
-7. Na ≈ 10 minuten: **[`S2_02_HEATMAP`](SparkStreaming/S2_02_HEATMAP.ipynb)** voor de kaart en Kibana → Dashboards → *MovingSense - Analysevragen (S1)*.
+1. **One-time:** `127.0.0.1 kafka` in the hosts file, and install the generator's Python packages ([generator/README.md](generator/README.md#getting-started)).
+2. Start **Elasticsearch, Kibana and Kafka**, then install the index template, and only then start Logstash ([ELK/README.md](ELK/README.md#getting-started)). The template must exist before the first message, otherwise Elasticsearch guesses the types.
+3. Import the **Kibana objects**: [`ELK/kibana/import_saved_objects.sh`](ELK/kibana/import_saved_objects.sh) ([Analysis questions: Kibana](ELK/README.md#analysis-questions-kibana-kibana)).
+4. Start the **Spark container** with [`DockerSetup/deployDataArchitecture.sh`](../DockerSetup/deployDataArchitecture.sh) ([SparkStreaming/README.md](SparkStreaming/README.md#getting-started)). It is in the same Docker network (`datacomponents`) as Kafka.
+5. Start the **generator**, e.g. `python ElasticSpark/generator/generator.py --fast-backfill` (7 days of history, then live, see [generator/README.md](generator/README.md#getting-started)).
+6. Run **[`S2_01_WINDOWED_AGGREGATION`](SparkStreaming/S2_01_WINDOWED_AGGREGATION.ipynb)** up to and including `#LOAD`. The query keeps running in the background.
+7. After ≈ 10 minutes: **[`S2_02_HEATMAP`](SparkStreaming/S2_02_HEATMAP.ipynb)** for the map, and Kibana → Dashboards → *MovingSense - Analysis questions (S1)*.
 
-Logstash en Spark lezen hetzelfde topic onafhankelijk van elkaar: Logstash met een eigen consumer group, Spark met de offsets in zijn checkpoint. Beide krijgen dus alle berichten.
+Logstash and Spark read the same topic independently of each other: Logstash with its own consumer group, Spark with the offsets in its checkpoint. Both therefore get all messages.
 
-Internet is nodig voor de achtergrondkaarten: Kibana gebruikt de Elastic Maps Service, folium laadt Leaflet en `Esri.WorldGrayCanvas` online.
+Internet is required for the background maps: Kibana uses the Elastic Maps Service, folium loads Leaflet and `Esri.WorldGrayCanvas` online.
 
-## 4. Opnieuw beginnen
+## 4. Starting over
 
-Elke generatorrun met historiek stuurt nieuwe waarden voor een periode die al opgeslagen kan zijn. Stop eerst de generator en de Spark-query, dan:
+Every generator run with history sends new values for a period that may already be stored. First stop the generator and the Spark query, then:
 
-- [`reset.sh`](reset.sh): Kafka-topic, Delta-tabel en checkpoint.
-- Elasticsearch apart: de data stream verwijderen en de template opnieuw installeren ([ELK/README.md](ELK/README.md#opnieuw-beginnen)).
+- [`reset.sh`](reset.sh): Kafka topic, Delta table and checkpoint.
+- Elasticsearch separately: delete the data stream and reinstall the index template ([ELK/README.md](ELK/README.md#starting-over)).

@@ -1,63 +1,63 @@
-# Generator – MovingSense event generator (S1 en S2)
+# Generator – MovingSense event generator (S1 and S2)
 
-Python-applicatie (geen Spark) die Velo-fietsen met sensoren simuleert. Elke fiets in gebruik stuurt elke minuut één meting naar Kafka (topic `movingsense`). Logstash (S1) en Spark Structured Streaming (S2) lezen allebei van dat topic.
+Python application (no Spark) that simulates Velo bikes with sensors. Every bike in use sends one measurement per minute to Kafka (topic `movingsense`). Logstash (S1) and Spark Structured Streaming (S2) both read from that topic.
 
-## Inhoudstafel
+## Table of contents
 
-- [Opstarten](#opstarten)
-- [Bericht](#bericht)
-- [Kafka: sleutel en partitionering](#kafka-sleutel-en-partitionering)
-- [Ruimtelijk en temporeel patroon](#ruimtelijk-en-temporeel-patroon)
-  - [Raster (`precompute.py`)](#raster-precomputepy)
-  - [Fietsen die rondrijden](#fietsen-die-rondrijden)
-  - [Meetwaarde per grootheid](#meetwaarde-per-grootheid)
-  - [Events: tijdelijke hotspots](#events-tijdelijke-hotspots)
-- [LoRa: late en verloren berichten](#lora-late-en-verloren-berichten)
-- [Historiek (backfill)](#historiek-backfill)
-- [Opnieuw beginnen](#opnieuw-beginnen)
+- [Getting started](#getting-started)
+- [Message](#message)
+- [Kafka: key and partitioning](#kafka-key-and-partitioning)
+- [Spatial and temporal pattern](#spatial-and-temporal-pattern)
+  - [Grid (`precompute.py`)](#grid-precomputepy)
+  - [Bikes riding around](#bikes-riding-around)
+  - [Measured value per quantity](#measured-value-per-quantity)
+  - [Events: temporary hotspots](#events-temporary-hotspots)
+- [LoRa: late and lost messages](#lora-late-and-lost-messages)
+- [History (backfill)](#history-backfill)
+- [Starting over](#starting-over)
 
-| Bestand | Inhoud |
+| File | Contents |
 |---|---|
-| `generator.py` | De generator: fietsen, meetwaarden, events, LoRa-vertraging, live versturen naar Kafka |
-| `backfill.py` | Snelle historiek: dezelfde simulatie in parallelle processen, verstuurd met `confluent-kafka` |
-| `precompute.py` | Eenmalig: bouwt het raster van Antwerpen uit OpenStreetMap |
-| `antwerp_cells.npz` | Resultaat van `precompute.py` (in Git, zodat precompute niet opnieuw moet) |
-| `cache/` | Cache van de OpenStreetMap-antwoorden van `precompute.py` (niet in Git, staat in `.gitignore`) |
-| `../reset.sh` | Maakt het Kafka-topic en de Spark-tabel leeg (zie [Opnieuw beginnen](#opnieuw-beginnen)) |
+| `generator.py` | The generator: bikes, measured values, events, LoRa delay, sending live to Kafka |
+| `backfill.py` | Fast history: the same simulation in parallel processes, sent with `confluent-kafka` |
+| `precompute.py` | One-time: builds the grid of Antwerp from OpenStreetMap |
+| `antwerp_cells.npz` | Output of `precompute.py` (in Git, so that precompute does not need to run again) |
+| `cache/` | Cache of the OpenStreetMap responses of `precompute.py` (not in Git, listed in `.gitignore`) |
+| `../reset.sh` | Empties the Kafka topic and the Spark table (see [Starting over](#starting-over)) |
 
-## Opstarten
+## Getting started
 
-Eenmalig:
+One-time:
 
-- Voeg `127.0.0.1 kafka` toe aan het hosts-bestand: `C:\Windows\System32\drivers\etc\hosts` op Windows, `/etc/hosts` op Linux/macOS. De generator verbindt met `127.0.0.1:9092`, maar Kafka adverteert zichzelf als `kafka:9092`.
-- `pip install numpy kafka-python tzdata` (en `confluent-kafka` voor `--fast-backfill`).
-- `precompute.py` hoeft niet: `antwerp_cells.npz` staat in Git. Opnieuw bouwen kan met `pip install osmnx shapely pyproj` en `python precompute.py`.
+- Add `127.0.0.1 kafka` to the hosts file: `C:\Windows\System32\drivers\etc\hosts` on Windows, `/etc/hosts` on Linux/macOS. The generator connects to `127.0.0.1:9092`, but Kafka advertises itself as `kafka:9092`.
+- `pip install numpy kafka-python tzdata` (and `confluent-kafka` for `--fast-backfill`).
+- `precompute.py` is not needed: `antwerp_cells.npz` is in Git. To rebuild it, run `pip install osmnx shapely pyproj` and `python precompute.py`.
 
-Kafka moet draaien (zie `ElasticSpark/ELK/README.md`, stap 1). Daarna vanuit de repo-root:
+Kafka must be running (see `ElasticSpark/ELK/README.md`, step 1). Then, from the repo root:
 
 ```bash
-python ElasticSpark/generator/generator.py                                    # enkel live
-python ElasticSpark/generator/generator.py --backfill-days 1                  # 1 dag historiek in dit proces, dan live
-python ElasticSpark/generator/generator.py --fast-backfill                    # 7 dagen historiek in parallel, dan live
+python ElasticSpark/generator/generator.py                                    # live only
+python ElasticSpark/generator/generator.py --backfill-days 1                  # 1 day of history in this process, then live
+python ElasticSpark/generator/generator.py --fast-backfill                    # 7 days of history in parallel, then live
 python ElasticSpark/generator/generator.py --fast-backfill --backfill-days 20 --workers 4
-python ElasticSpark/generator/backfill.py                                     # enkel 7 dagen historiek, niet live
+python ElasticSpark/generator/backfill.py                                     # only 7 days of history, not live
 ```
 
-| Start | Standaard historiek | Instelling bovenaan `generator.py` |
+| Start | Default history | Setting at the top of `generator.py` |
 |---|---|---|
-| `generator.py` | 0 dagen (enkel live) | `BACKFILL_DAYS` |
-| `generator.py --fast-backfill` | 7 dagen | `FAST_BACKFILL_DAYS` |
-| `backfill.py` | 7 dagen | `FAST_BACKFILL_DAYS` |
+| `generator.py` | 0 days (live only) | `BACKFILL_DAYS` |
+| `generator.py --fast-backfill` | 7 days | `FAST_BACKFILL_DAYS` |
+| `backfill.py` | 7 days | `FAST_BACKFILL_DAYS` |
 
-`--backfill-days N` (of `--days N` bij `backfill.py`) gaat altijd voor op de standaard, ook samen met `--fast-backfill`. `--workers` is standaard het aantal cores − 1.
+`--backfill-days N` (or `--days N` for `backfill.py`) always overrides the default, also together with `--fast-backfill`. `--workers` defaults to the number of cores − 1.
 
-De generator print elke live minuut het aantal verstuurde, late en verloren berichten, en elk event dat start (`[event] concert @ Sportpaleis at lat ..., lon ..., Tue 27/10 19:12 - 23:05`).
+Every live minute, the generator prints the number of sent, late and lost messages, and every event that starts (`[event] concert @ Sportpaleis at lat ..., lon ..., Tue 27/10 19:12 - 23:05`).
 
-Alle instellingen staan bovenaan `generator.py` in het blok `CONFIG`, bv. `N_VEHICLES` (aantal fietsen, nu 500), `SENSOR_CHANCE` en `SEED` (vast getal = reproduceerbare run).
+All settings are at the top of `generator.py` in the `CONFIG` block, e.g. `N_VEHICLES` (number of bikes, currently 500), `SENSOR_CHANCE` and `SEED` (a fixed number = a reproducible run).
 
-## Bericht
+## Message
 
-Eén bericht = één meting van één grootheid:
+One message = one measurement of one quantity:
 
 ```json
 {"tijdstip": "2026-10-23T12:02:03+00:00",
@@ -66,116 +66,119 @@ Eén bericht = één meting van één grootheid:
  "meetwaarde": 63.2}
 ```
 
-| Veld | Waarom zo |
+The field names and quantity values are Dutch, as specified by the assignment: `tijdstip` = timestamp, `locatie` = location, `grootheid` = quantity, `meetwaarde` = measured value.
+
+| Field | Why like this |
 |---|---|
-| `tijdstip` | ISO 8601 in UTC, het moment van meten (niet van versturen). Een laat bericht houdt zijn oorspronkelijke tijdstip, zodat Elasticsearch en Spark het bij de juiste periode zetten |
-| `locatie` | Object `{lat, lon}`: Elasticsearch herkent dit rechtstreeks als `geo_point`. 6 decimalen ≈ 0,1 m |
-| `grootheid` | `GELUID` (dB), `FIJNSTOF` (µg/m³) of `TEMPERATUUR` (°C) |
-| `meetwaarde` | 2 decimalen |
+| `tijdstip` | ISO 8601 in UTC, the moment of measuring (not of sending). A late message keeps its original timestamp, so that Elasticsearch and Spark put it in the right period |
+| `locatie` | Object `{lat, lon}`: Elasticsearch recognises this directly as a `geo_point`. 6 decimals ≈ 0.1 m |
+| `grootheid` | `GELUID` (noise, dB), `FIJNSTOF` (particulate matter, µg/m³) or `TEMPERATUUR` (temperature, °C) |
+| `meetwaarde` | 2 decimals |
 
-Het voertuig staat niet in het bericht: volgens de opdracht is het niet van belang welk voertuig een meting deed.
+The vehicle is not in the message: according to the assignment, it does not matter which vehicle took a measurement.
 
-## Kafka: sleutel en partitionering
+## Kafka: key and partitioning
 
-**Sleutel = de zone**: lat en lon afgerond op 4 decimalen, bv. `"51.2198_4.3842"` (≈ 11 m × 7 m ≈ 78 m²). Dat is dezelfde zone waarop Spark groepeert (`ZONE_DECIMALS = 4`, bevestigd door de docent, zie `questions.md` Ronde 6).
+**Key = the zone**: lat and lon rounded to 4 decimals, e.g. `"51.2198_4.3842"` (≈ 11 m × 7 m ≈ 78 m²). This is the same zone Spark groups by (`ZONE_DECIMALS = 4`). The assignment asked for zones of "about a hundred metres" by rounding to 3 decimals, but also for a heatmap resolution between 10 and 100 m²; 3 decimals give ≈ 7,800 m² in Antwerp, so the coach confirmed 4 decimals.
 
-- Kafka kiest de partitie met een hash (murmur2) van de sleutel. Alle metingen van één zone komen dus altijd in dezelfde partitie, en binnen een partitie blijft de volgorde behouden.
-- Antwerpen telt ≈ 2,6 miljoen mogelijke zones (≈ 204 km² / 78 m²). In 5 minuten krijgen er overdag maar ≈ 1 500 een meting. De hash verdeelt ze gelijkmatig over de partities, er is geen "hete" partitie.
-- Alternatieven die we niet kozen:
-  - **Grootheid als sleutel**: maar 3 sleutels voor 3 partities. Twee grootheden kunnen in dezelfde partitie vallen en de volumes verschillen (de kans op een sensor verschilt per grootheid), dus de partities worden ongelijk belast. `ElasticSpark/DEMOS.ipynb` (sectie 1) toont het met onze data: met de grootheid als sleutel komen GELUID en FIJNSTOF samen in partitie 1 en blijft partitie 0 leeg (0 % / 58 % / 42 %). Met de zone als sleutel is het 33 % / 33 % / 34 %.
-  - **Voertuig als sleutel**: staat niet in het bericht en is volgens de opdracht niet relevant.
-  - **Geen sleutel**: verdeling zonder enig verband tussen berichten in een partitie.
-- De generator rondt de zone half-up af, zoals Spark's `round()`, en rekent daarvoor op hele micrograden. `np.round` rondt half-to-even af en zou bij een waarde als 51.21975 een andere zone geven dan Spark.
-- `backfill.py` gebruikt `confluent-kafka` met `partitioner = murmur2_random`. Zo krijgt dezelfde sleutel dezelfde partitie als bij `kafka-python` in `generator.py` (beide murmur2 zoals Java). De standaardpartitioner van `confluent-kafka` zou andere partities kiezen.
-- **3 partities** (`KAFKA_NUM_PARTITIONS` in `DockerSetup/elk_kafka/docker-compose.yml`, en `PARTITIONS` in `reset.sh`). Logstash leest met 3 consumer threads, één per partitie. Spark leest elke batch met één taak per Kafka-partitie, dus 3 leestaken (`minPartitions` = 3 verandert daar niets aan, zie `SparkStreaming/README.md`).
-- **Waarom 3.** Binnen een consumer group leest elke partitie door hoogstens één consumer. 3 partities = 3 consumer threads van Logstash, die dus allemaal werk hebben. Meer partities helpen pas als er ook meer consumers zijn, en voor ons volume (≈ 300 berichten per minuut met 500 fietsen) is 3 ruim genoeg. Partities kunnen later toegevoegd worden, niet verwijderd. Toevoegen verandert wel welke partitie een sleutel krijgt (hash modulo het aantal partities), dus dan liggen de oude en nieuwe berichten van een zone in verschillende partities.
-- **Eén broker, replicatiefactor 1.** Een broker is één Kafka-server die partities opslaat en producers en consumers bedient. De `docker-compose.yml` van de cursus start er één, dus elke partitie bestaat maar één keer. In productie draai je meerdere brokers: de partities worden dan over de brokers verdeeld (opslag en werk gespreid), en met een replicatiefactor van bv. 3 heeft elke partitie kopieën op andere brokers, zodat ze blijft bestaan als een broker uitvalt.
-- **Spark en de sleutel.** Spark weet niet hoe Kafka gepartitioneerd is en kan de shuffle voor de `groupBy` dus niet overslaan. Bij een aggregatie met state eist Spark bovendien zijn eigen hash-partitionering, zodat de state van een groep in elke batch in dezelfde partitie zit. In Flink kan dat wel (`reinterpretAsKeyedStream`, experimenteel). De sleutel maakt de shuffle wel kleiner: vóór de shuffle aggregeert Spark per taak (`partial_avg`: som en aantal per groep). Omdat alle metingen van een zone in dezelfde Kafka-partitie en dus in dezelfde leestaak zitten, gaat er per groep maar één rij door de shuffle. Bij een willekeurige verdeling kan dezelfde groep in elke taak voorkomen en dus tot (aantal taken) rijen opleveren.
-- **Hoeveel dat oplevert**, hangt af van het aantal rijen per groep per micro-batch: de winst is het grootst bij veel rijen per groep en veel verschillende groepen, en is hoogstens een factor gelijk aan het aantal leestaken (bij ons 3). Bij weinig verschillende groepen is de shuffle sowieso klein, hoe de data ook verdeeld is. Met 500 fietsen heeft een groep (window × grootheid × zone) bijna altijd maar één meting, dus is de winst bij ons klein. Met veel meer fietsen of grovere zones groeit ze.
-- **Waar de sleutel nog meer oplevert.** Bij een consumer die per partitie werkt en zelf state per zone bijhoudt, zonder shuffle. Bv. meerdere instanties van een Python-consumer in één consumer group die alarm geven als een zone 5 metingen na elkaar boven een grens zit: elke instantie krijgt eigen partities en ziet dus alle metingen van zijn zones, in volgorde. Met een willekeurige sleutel zouden de metingen van één zone over meerdere instanties verspreid zijn.
+- Kafka chooses the partition with a hash (murmur2) of the key. All measurements of one zone therefore always end up in the same partition, and within a partition the order is preserved.
+- Antwerp has ≈ 2.6 million possible zones (≈ 204 km² / 78 m²). In 5 minutes during the day, only ≈ 1,500 of them get a measurement. The hash spreads them evenly over the partitions; there is no "hot" partition.
+- Alternatives we did not choose:
+  - **Quantity as key**: only 3 keys for 3 partitions. Two quantities can fall into the same partition and the volumes differ (the chance of having a sensor differs per quantity), so the partitions get an uneven load. `ElasticSpark/DEMOS.ipynb` (section 1) shows this with our data: with the quantity as key, GELUID and FIJNSTOF end up together in partition 1 and partition 0 stays empty (0% / 58% / 42%). With the zone as key it is 33% / 33% / 34%.
+  - **Vehicle as key**: not in the message and, according to the assignment, not relevant.
+  - **No key**: a distribution without any relation between the messages in a partition.
+- The generator rounds the zone half-up, like Spark's `round()`, and calculates on whole micro-degrees for that. `np.round` rounds half-to-even and would give a different zone than Spark for a value like 51.21975.
+- `backfill.py` uses `confluent-kafka` with `partitioner = murmur2_random`. That way the same key gets the same partition as with `kafka-python` in `generator.py` (both murmur2 like Java). The default partitioner of `confluent-kafka` would choose different partitions.
+- **3 partitions** (`KAFKA_NUM_PARTITIONS` in `DockerSetup/elk_kafka/docker-compose.yml`, and `PARTITIONS` in `reset.sh`). Logstash reads with 3 consumer threads, one per partition. Spark reads every batch with one task per Kafka partition, so 3 read tasks (`minPartitions` = 3 does not change that, see `SparkStreaming/README.md`).
+- **Why 3.** Within a consumer group, each partition is read by at most one consumer. 3 partitions = 3 Logstash consumer threads, which therefore all have work. More partitions only help if there are also more consumers, and for our volume (≈ 300 messages per minute with 500 bikes) 3 is plenty. Partitions can be added later, not removed. Adding them does change which partition a key gets (hash modulo the number of partitions), so the old and new messages of a zone would then be in different partitions.
+- **One broker, replication factor 1.** A broker is one Kafka server that stores partitions and serves producers and consumers. The course's `docker-compose.yml` starts one, so every partition exists only once. In production you run several brokers: the partitions are then spread over the brokers (storage and work distributed), and with a replication factor of e.g. 3, every partition has copies on other brokers, so that it survives if a broker fails.
+- **Spark and the key.** Spark does not know how Kafka is partitioned and therefore cannot skip the shuffle for the `groupBy`. For a stateful aggregation, Spark also requires its own hash partitioning, so that the state of a group is in the same partition in every batch. Flink can do this (`reinterpretAsKeyedStream`, experimental). The key does make the shuffle smaller: before the shuffle, Spark aggregates per task (`partial_avg`: sum and count per group). Because all measurements of a zone are in the same Kafka partition and therefore in the same read task, only one row per group goes through the shuffle. With a random distribution, the same group can occur in every task and thus produce up to (number of tasks) rows.
+- **How much that gains** depends on the number of rows per group per micro-batch: the gain is largest with many rows per group and many different groups, and is at most a factor equal to the number of read tasks (3 in our case). With few different groups, the shuffle is small anyway, however the data is distributed. With 500 bikes, a group (window × quantity × zone) almost always has only one measurement, so the gain is small for us. With many more bikes or coarser zones it grows.
+- **Where the key gains more.** With a consumer that works per partition and keeps its own state per zone, without a shuffle. For example, several instances of a Python consumer in one consumer group that raise an alarm when a zone has 5 measurements in a row above a threshold: every instance gets its own partitions and therefore sees all measurements of its zones, in order. With a random key, the measurements of one zone would be spread over several instances.
 
-**Controle op het echte topic**: `ElasticSpark/DEMOS.ipynb`, sectie 1.6, toont het aantal berichten per partitie sinds het topic is aangemaakt (Kafka moet draaien). Bij een gelijkmatige verdeling liggen de drie aantallen dicht bij elkaar.
+**Check on the real topic**: `ElasticSpark/DEMOS.ipynb`, section 1.6, shows the number of messages per partition since the topic was created (Kafka must be running). With an even distribution, the three counts are close to each other.
 
-## Ruimtelijk en temporeel patroon
+## Spatial and temporal pattern
 
-De opdracht vraagt dat een heatmap duidelijke variatie toont in de stad en doorheen de tijd. Daarvoor rekent de generator met de echte kaart van Antwerpen en met tijdspatronen.
+The assignment asks for a heatmap that shows clear variation across the city and over time. To achieve this, the generator works with the real map of Antwerp and with time patterns.
 
-### Raster (`precompute.py`)
+### Grid (`precompute.py`)
 
-- De grens van de gemeente Antwerpen (≈ 204 km²) uit OpenStreetMap, verdeeld in cellen van 10 m × 10 m in Belgian Lambert 72 (eenheid meter).
-- Per cel de afstand tot grote wegen (motorway, trunk, primary), parken, water, industrie/haven en het centrum (Groenplaats).
-- Locaties voor concerts: Sportpaleis, Groenplaats, Park Spoor Noord, Antwerpen-Centraal, Stadspark, Het Steen. Ze worden opgezocht (geocode), niet hardgecodeerd.
-- Een gewicht per cel: hoe dichter bij het centrum of een grote weg, hoe meer fietsen. Op water wordt nooit gemeten.
+- The boundary of the municipality of Antwerp (≈ 204 km²) from OpenStreetMap, divided into cells of 10 m × 10 m in Belgian Lambert 72 (unit: metre).
+- Per cell, the distance to major roads (motorway, trunk, primary), parks, water, industry/port and the centre (Groenplaats).
+- Locations for concerts: Sportpaleis, Groenplaats, Park Spoor Noord, Antwerpen-Centraal, Stadspark, Het Steen. They are looked up (geocoded), not hard-coded.
+- A weight per cell: the closer to the centre or a major road, the more bikes. There are never measurements on water.
 
-### Fietsen die rondrijden
+### Bikes riding around
 
-- Elke fiets heeft een vaste set sensoren (`SENSOR_CHANCE`: geluid 60 %, fijnstof 50 %, temperatuur 70 %, minstens één). Een meting is telkens voor één van de sensoren van die fiets.
-- Fietsen springen niet: ze maken ritten van 5 tot 25 minuten aan 7 tot 25 km/u, met korte stops (verkeerslicht, winkel). Na een rit blijven ze staan waar de rit eindigde.
-- Elke minuut proberen ze 5 richtingen rond hun huidige richting en kiezen ze er één, met meer kans naar drukke plaatsen. Water en de stadsgrens zijn verboden, op een doodlopend punt keren ze om.
-- De Schelde over gaat via de Sint-Annatunnel of de Kennedytunnel. In een tunnel sturen ze niets (LoRa bereikt niet ondergronds).
-- Het aandeel fietsen in gebruik volgt een uurtabel (`ACTIVITY_WEEKDAY` / `ACTIVITY_WEEKEND`): 's nachts 5 %, pieken in de ochtend- en avondspits op weekdagen. 's Nachts zijn er dus weinig metingen.
+- Every bike has a fixed set of sensors (`SENSOR_CHANCE`: noise 60%, particulate matter 50%, temperature 70%, at least one). Each measurement is for one of that bike's sensors.
+- Bikes do not jump: they make rides of 5 to 25 minutes at 7 to 25 km/h, with short stops (traffic light, shop). After a ride they stay where the ride ended. Parked bikes do not measure (confirmed by the coach); a short stop during a ride counts as in use.
+- Every minute they try 5 directions around their current direction and pick one, with a higher chance towards busy places. Water and the city boundary are off-limits; at a dead end they turn around.
+- Crossing the Scheldt goes via the Sint-Anna tunnel or the Kennedy tunnel. In a tunnel they send nothing (LoRa does not reach underground).
+- The share of bikes in use follows an hourly table (`ACTIVITY_WEEKDAY` / `ACTIVITY_WEEKEND`): 5% at night, peaks in the morning and evening rush hours on weekdays. So there are few measurements at night.
+- The number of bikes with a sensor module (`N_VEHICLES = 500`) was given by the coach; the assignment itself did not specify it.
 
-### Meetwaarde per grootheid
+### Measured value per quantity
 
-| Grootheid | Formule (vereenvoudigd) | Patroon op de kaart |
+| Quantity | Formula (simplified) | Pattern on the map |
 |---|---|---|
-| GELUID (dB) | 42 + 28 · nabijheid weg · verkeer + 5 · verkeer − 6 in een park + ruis, begrensd tot 30–115 | Lawaai langs grote wegen, vooral tijdens de spits, stil in parken |
-| FIJNSTOF (µg/m³) | 6 + 14 · nabijheid weg · verkeer + 12 · nabijheid haven + weer + ruis, minstens 1 | Hoog langs wegen en in de haven, varieert met het weer |
-| TEMPERATUUR (°C) | seizoen + dagverloop + weer + hitte-eiland · (1 + 2 · nacht) − 1,5 in een park − 1 bij water + ruis | Warmer in het centrum (vooral 's nachts), koeler in parken en aan het water |
+| GELUID (noise, dB) | 42 + 28 · road proximity · traffic + 5 · traffic − 6 in a park + noise, capped to 30–115 | Loud along major roads, especially during rush hour, quiet in parks |
+| FIJNSTOF (particulate matter, µg/m³) | 6 + 14 · road proximity · traffic + 12 · port proximity + weather + noise, at least 1 | High along roads and in the port, varies with the weather |
+| TEMPERATUUR (temperature, °C) | season + daily cycle + weather + heat island · (1 + 2 · night) − 1.5 in a park − 1 near water + noise | Warmer in the centre (especially at night), cooler in parks and near water |
 
-- **Verkeer** volgt een uurtabel (`TRAFFIC_WEEKDAY` / `TRAFFIC_WEEKEND`): 0,15 's nachts tot ≈ 1 in de avondspits. Waarden tussen twee uren worden per minuut geïnterpoleerd.
-- **Nabijheid** neemt exponentieel af met de afstand: weg voor geluid over ≈ 80 m, voor fijnstof over ≈ 150 m, haven over ≈ 1,5 km, centrum over ≈ 2,5 km.
-- **Seizoen**: ≈ 4 °C half januari tot ≈ 18 °C half juli. **Dagverloop**: ± 4 °C, het warmst rond 15 u.
-- **Weer**: één waarde voor heel de stad die traag rond 0 schommelt (Ornstein-Uhlenbeck-proces). Warme/koude periodes duren typisch 3 dagen (σ 3 °C), smog/schone lucht typisch 1 dag (σ 6 µg/m³).
-- Tijdspatronen werken in Belgische tijd (`Europe/Brussels`). De simulatieklok zelf loopt in UTC, zodat de omschakeling naar zomer- of wintertijd geen dubbele of ontbrekende minuten geeft.
+- **Traffic** follows an hourly table (`TRAFFIC_WEEKDAY` / `TRAFFIC_WEEKEND`): 0.15 at night to ≈ 1 in the evening rush hour. Values between two hours are interpolated per minute.
+- **Proximity** decreases exponentially with distance: road over ≈ 80 m for noise and ≈ 150 m for particulate matter, port over ≈ 1.5 km, centre over ≈ 2.5 km.
+- **Season**: ≈ 4 °C in mid-January to ≈ 18 °C in mid-July. **Daily cycle**: ± 4 °C, warmest around 15:00.
+- **Weather**: one value for the whole city that slowly fluctuates around 0 (Ornstein-Uhlenbeck process). Warm/cold periods typically last 3 days (σ 3 °C), smog/clean air typically 1 day (σ 6 µg/m³).
+- Time patterns work in Belgian time (`Europe/Brussels`). The simulation clock itself runs in UTC, so that the switch to summer or winter time does not cause duplicate or missing minutes.
 
-### Events: tijdelijke hotspots
+### Events: temporary hotspots
 
-Bovenop het vaste patroon starten er willekeurig events (`EVENT_TYPES`). Hun effect neemt af met de afstand tot het midden (Gauss-vorm) en bouwt op en af aan het begin en einde.
+On top of the fixed pattern, events start at random (`EVENT_TYPES`). Their effect decreases with the distance to the centre (Gaussian shape) and builds up and fades out at the start and end.
 
-| Event | Wanneer | Waar | Duur, straal | Extra in het midden |
+| Event | When | Where | Duration, radius | Extra at the centre |
 |---|---|---|---|---|
-| Concert | ≈ 1,8 per dag, start 18–21 u | Eén van de concertlocaties | 3–5 u, 200–350 m | +25 dB, +4 µg/m³, +0,8 °C |
-| Werf | ≈ 2,4 per weekdag, start 7–9 u | Overal, de helft naast een grote weg (wegenwerken) | 6–9 u, 80–150 m | +18 dB, +25 µg/m³ |
-| File | ≈ 2,5 per weekdag tijdens de spits, + 2 per dag per wegenwerk | Op een grote weg, bij wegenwerken binnen 300 m | 1–3 u, 300–500 m | +8 dB, +15 µg/m³, +0,3 °C |
+| Concert | ≈ 1.8 per day, starts 18:00–21:00 | One of the concert locations | 3–5 h, 200–350 m | +25 dB, +4 µg/m³, +0.8 °C |
+| Construction site | ≈ 2.4 per weekday, starts 7:00–9:00 | Anywhere, half of them next to a major road (roadworks) | 6–9 h, 80–150 m | +18 dB, +25 µg/m³ |
+| Traffic jam | ≈ 2.5 per weekday during rush hour, + 2 per day per roadworks site | On a major road, within 300 m for roadworks | 1–3 h, 300–500 m | +8 dB, +15 µg/m³, +0.3 °C |
 
-Zo verandert de heatmap ook van uur tot uur en van dag tot dag, niet alleen volgens een vast schema.
+This way the heatmap also changes from hour to hour and from day to day, not just according to a fixed schedule.
 
-## LoRa: late en verloren berichten
+## LoRa: late and lost messages
 
-| Instelling | Waarde | Gevolg |
+| Setting | Value | Effect |
 |---|---|---|
-| `LATE_FRACTION` | 3 % | Komt 1 tot 6 minuten te laat binnen (`LATE_DELAY_MIN`), met het oorspronkelijke `tijdstip` |
-| `DROP_FRACTION` | 1 % | Komt nooit aan |
-| In een tunnel | – | Geen meting |
+| `LATE_FRACTION` | 3% | Arrives 1 to 6 minutes late (`LATE_DELAY_MIN`), with the original `tijdstip` |
+| `DROP_FRACTION` | 1% | Never arrives |
+| In a tunnel | – | No measurement |
 
-De vertraging loopt bewust tot over de watermark van 3 minuten van Spark. Een deel van de late berichten valt daardoor binnen de watermark en telt nog mee, een ander deel komt te laat en wordt door Spark genegeerd (zie `ElasticSpark/SparkStreaming/README.md`). Elasticsearch slaat ze allemaal op.
+The delay deliberately goes beyond Spark's watermark of 3 minutes. Some of the late messages therefore fall within the watermark and still count, others arrive too late and are ignored by Spark (see `ElasticSpark/SparkStreaming/README.md`). Elasticsearch stores all of them.
 
-Live verstuurt de generator een minuut pas als die minuut voorbij is. Late berichten wachten in een wachtrij (heap op aankomsttijd) en worden verstuurd in de minuut waarin ze "aankomen".
+When live, the generator only sends a minute once that minute is over. Late messages wait in a queue (a heap on arrival time) and are sent in the minute in which they "arrive".
 
-## Historiek (backfill)
+## History (backfill)
 
-Met `--backfill-days N` begint de simulatie N dagen in het verleden. Die minuten worden zo snel mogelijk verstuurd, daarna gaat de generator live verder. Zo is er bij het opstarten meteen genoeg data voor de analyses over de tijd (S1 vraag 1).
+With `--backfill-days N`, the simulation starts N days in the past. Those minutes are sent as fast as possible, after which the generator continues live. That way there is enough data for the analyses over time (S1 question 1) right from the start.
 
-- `generator.py` alleen: één proces met `kafka-python`. Standaard geen historiek (`BACKFILL_DAYS = 0`). Traag voor meerdere dagen met veel fietsen.
-- `--fast-backfill`: de historiek gaat via `backfill.py`, standaard 7 dagen (`FAST_BACKFILL_DAYS`).
-  - Fietsen beïnvloeden elkaar niet, dus de vloot wordt verdeeld over meerdere **processen** (geen threads: Python voert maar één thread tegelijk uit voor dit rekenwerk). Verstuurd met `confluent-kafka` (C-bibliotheek, veel sneller).
-  - Weer en events horen bij de hele stad. Elk proces trekt ze uit dezelfde random generator met dezelfde seed, dus alle processen zien exact hetzelfde weer en dezelfde events.
-  - De processen blijven in de pas: na elke gesimuleerde minuut stuurt elk proces eerst al zijn gebufferde berichten naar Kafka (`flush`) en wacht het dan op de andere (barrier). Anders zou één proces uren simulatietijd voor kunnen lopen, en dan zou Spark's watermark de berichten van de tragere processen als te laat weggooien.
-  - Dat in de pas lopen kost tijd: elke minuut wacht op het traagste proces. 7 dagen met 20 000 fietsen duurde zo ≈ 10 minuten in plaats van ≈ 2 minuten zonder barrier, maar de berichten staan wel in tijdsvolgorde in Kafka.
-  - De backfill zelf duurt even. Daarom herhaalt de generator hem tot hij (bijna) bij is, en gaat hij live verder met de fietsen, het weer en de events waar de backfill stopte.
-  - De simulatiecode is die van `generator.py`, dus historiek en live data zien er hetzelfde uit.
+- `generator.py` alone: one process with `kafka-python`. No history by default (`BACKFILL_DAYS = 0`). Slow for several days with many bikes.
+- `--fast-backfill`: the history goes through `backfill.py`, 7 days by default (`FAST_BACKFILL_DAYS`).
+  - Bikes do not affect each other, so the fleet is split over several **processes** (not threads: Python only runs one thread at a time for this kind of computation). Sent with `confluent-kafka` (a C library, much faster).
+  - Weather and events belong to the whole city. Every process draws them from the same random generator with the same seed, so all processes see exactly the same weather and the same events.
+  - The processes stay in step: after every simulated minute, each process first sends all its buffered messages to Kafka (`flush`) and then waits for the others (barrier). Otherwise one process could get hours of simulation time ahead, and Spark's watermark would then discard the messages of the slower processes as too late.
+  - Staying in step costs time: every minute waits for the slowest process. 7 days with 20,000 bikes took ≈ 10 minutes this way instead of ≈ 2 minutes without a barrier, but the messages are in time order in Kafka.
+  - The backfill itself takes a while. That is why the generator repeats it until it has (almost) caught up, and then continues live with the bikes, the weather and the events where the backfill stopped.
+  - The simulation code is that of `generator.py`, so history and live data look the same.
 
-## Opnieuw beginnen
+## Starting over
 
-Elke generatorrun met historiek stuurt nieuwe willekeurige waarden voor een periode die al in Kafka, Delta of Elasticsearch kan zitten. Stop eerst de generator en de Spark-streamingquery, en voer dan uit vanuit de repo-root:
+Every generator run with history sends new random values for a period that may already be in Kafka, Delta or Elasticsearch. First stop the generator and the Spark streaming query, then run from the repo root:
 
 ```bash
-ElasticSpark/reset.sh        # vraagt bevestiging, -y = zonder
+ElasticSpark/reset.sh        # asks for confirmation, -y = without
 ```
 
-- `reset.sh` is een bash-script: op Windows uitvoeren in WSL of Git Bash, niet in PowerShell.
-- Verwijdert het topic `movingsense` en maakt het opnieuw aan met 3 partities.
-- Verwijdert de Delta-tabel `spark-warehouse/movingsense_zone_avg` en de checkpoint van de streamingjob.
-- Elasticsearch wordt niet leeggemaakt, zie `ElasticSpark/ELK/README.md` → Opnieuw beginnen.
-- Als de generator nog draait terwijl het topic weg is, maakt Kafka het automatisch opnieuw aan met het standaardaantal partities. Daarom eerst de generator stoppen.
+- `reset.sh` is a bash script: on Windows, run it in WSL or Git Bash, not in PowerShell.
+- It deletes the topic `movingsense` and recreates it with 3 partitions.
+- It deletes the Delta table `spark-warehouse/movingsense_zone_avg` and the checkpoint of the streaming job.
+- Elasticsearch is not emptied; see `ElasticSpark/ELK/README.md` → Starting over.
+- If the generator is still running while the topic is gone, Kafka recreates it automatically with the default number of partitions. That is why you stop the generator first.
