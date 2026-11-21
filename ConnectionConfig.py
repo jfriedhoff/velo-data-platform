@@ -64,8 +64,6 @@ def startLocalCluster(appName, partitions=4, driver_memory=None):
         .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog") \
         .config("spark.sql.warehouse.dir", WAREHOUSE_DIR.as_uri()) \
         .config("spark.sql.shuffle.partitions", partitions) \
-        .config("spark.executor.extraJavaOptions",
-                "-Dsasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username=***REMOVED*** password=***REMOVED***; -Dsasl.mechanism=PLAIN") \
         .master("local[*]"))
         spark = builder.getOrCreate()
         return spark
