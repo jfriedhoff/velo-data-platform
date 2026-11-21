@@ -20,7 +20,7 @@ WAREHOUSE_DIR = (PROJECT_ROOT / "spark-warehouse").resolve()
 #Configparser is a helper class to read properties from a configuration file
 config = ConfigParser()
 config.read(PROJECT_ROOT / "config.ini") #Define connection properties is the config file
-cn = "default" #This is the default connection-name. Create a "default" profile in config.ini
+cn = "velo" #This is the default connection-name: the "velo" profile in config.ini
 
 
 #This function can be used to set systemvariables before running code. This eliminates the need to set the variables in the os.
