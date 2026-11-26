@@ -2,7 +2,7 @@
 
 A data engineering project on Velo, the bike-sharing system of Antwerp: a **data warehouse** with Spark and Delta Lake on top of the operational ride database, and an **IoT streaming pipeline** that processes simulated sensor data from the bikes in two ways: with the ELK stack and with Spark Structured Streaming.
 
-Team project for the Data Engineering course at Karel de Grote University of Applied Sciences (KdG), autumn 2026, by **Jonas Friedhoff** and **[Romeo Weyns](https://github.com/4chlys)**.
+Team project for the Data Engineering course at Karel de Grote University of Applied Sciences (KdG), autumn 2026, by **[Jonas Friedhoff](https://github.com/jfriedhoff)** and **[Romeo Weyns](https://github.com/4chlys)**.
 
 ## Table of contents
 
